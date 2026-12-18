@@ -1,233 +1,174 @@
-export type GameCategory =
-  | 'All'
-  | 'Action & FPS'
-  | 'Arcade & Sports'
-  | 'RPG & Survival'
-  | 'Cozy & World';
+export type GameId =
+  | 'poke-jam'
+  | 'gauntlet-legends'
+  | 'second-hand'
+  | 'bitcoin-singularity'
+  | 'nightloom'
+  | 'mall-of-the-dead'
+  | 'below-the-line'
+  | 'harambe-jungle-brawl'
+  | 'scaper'
+  | 'title-tbd-honr'
+  | 'birds-with-guns';
 
-export type GameDemoMode = 'iframe' | 'canvas';
-
-export interface GameItem {
-  id: string;
-  cabinetNumber: string;
+export interface GameEntry {
+  id: GameId;
+  index: string;
   title: string;
-  url: string;
-  repo: string;
+  liveUrl: string;
+  repoUrl: string;
   genre: string;
-  category: Exclude<GameCategory, 'All'>;
-  mode?: GameDemoMode;
   accent: string;
-  accentSecondary: string;
-  tags: string[];
-  description: string;
-  posterPattern: 'grid' | 'radial' | 'scan' | 'hex' | 'diagonal';
+  accentRgb: string;
+  accentVec3: [number, number, number];
+  accentInk: string;
+  tagline: string;
 }
 
-export const CATEGORIES: GameCategory[] = [
-  'All',
-  'Action & FPS',
-  'Arcade & Sports',
-  'RPG & Survival',
-  'Cozy & World',
-];
+export const GITHUB_ORG_URL = 'https://github.com/kungFuDOOM';
 
-export const GITHUB_PROFILE_URL = 'https://github.com/kungFuDOOM';
-
-export const GAMES: GameItem[] = [
+export const GAMES: readonly GameEntry[] = [
   {
     id: 'poke-jam',
-    cabinetNumber: '01',
+    index: '01',
     title: 'Poké Jam',
-    url: 'https://pokejam.xyz/',
-    repo: 'https://github.com/kungFuDOOM/PokeBasketball',
+    liveUrl: 'https://pokejam.xyz/',
+    repoUrl: 'https://github.com/kungFuDOOM/PokeBasketball',
     genre: 'Sports & Arcade',
-    category: 'Arcade & Sports',
-    mode: 'canvas',
     accent: '#facc15',
-    accentSecondary: '#f97316',
-    tags: ['5v5 Basketball', 'Arcade', 'Draft'],
-    description:
-      'Draft five Pokémon and play full-court 5-on-5 arcade basketball with NBA Jam pace, dunks, shot meters, and type matchups.',
-    posterPattern: 'diagonal',
+    accentRgb: '250, 204, 21',
+    accentVec3: [250 / 255, 204 / 255, 21 / 255],
+    accentInk: '#07080d',
+    tagline: 'Draft five Pokémon and play full-court 5-on-5 arcade basketball.',
   },
   {
-    id: 'gauntlet-legends-remake',
-    cabinetNumber: '02',
+    id: 'gauntlet-legends',
+    index: '02',
     title: 'Gauntlet Legends Remake',
-    url: 'https://gauntletlegends.xyz/',
-    repo: 'https://github.com/kungFuDOOM/gauntlet-legends-remake',
+    liveUrl: 'https://gauntletlegends.xyz/',
+    repoUrl: 'https://github.com/kungFuDOOM/gauntlet-legends-remake',
     genre: 'Action RPG',
-    category: 'RPG & Survival',
     accent: '#f97316',
-    accentSecondary: '#ef4444',
-    tags: ['3D Dungeon', 'Classic Remake', 'Low Poly'],
-    description:
-      '3D browser remake of the 1998 arcade classic. Battle through torch-lit dungeons with an overhead camera, heroes, and monster waves.',
-    posterPattern: 'hex',
+    accentRgb: '249, 115, 22',
+    accentVec3: [249 / 255, 115 / 255, 22 / 255],
+    accentInk: '#07080d',
+    tagline: 'Battle through torch-lit 3D dungeons in this arcade classic remake.',
   },
   {
     id: 'second-hand',
-    cabinetNumber: '03',
+    index: '03',
     title: 'SECOND HAND',
-    url: 'https://kungfudoom.github.io/second-hand/',
-    repo: 'https://github.com/kungFuDOOM/second-hand',
+    liveUrl: 'https://kungfudoom.github.io/second-hand/',
+    repoUrl: 'https://github.com/kungFuDOOM/second-hand',
     genre: 'Sci-Fi FPS',
-    category: 'Action & FPS',
     accent: '#38bdf8',
-    accentSecondary: '#6366f1',
-    tags: ['3D FPS', 'Three.js', 'Time Shift'],
-    description:
-      'Military sci-fi 3D browser FPS built around an instant time-shift mechanic between sunlit 2411 Merrow and a sealed concrete ruin.',
-    posterPattern: 'grid',
+    accentRgb: '56, 189, 248',
+    accentVec3: [56 / 255, 189 / 255, 248 / 255],
+    accentInk: '#05080f',
+    tagline: 'A military sci-fi FPS built around an instant time-shift mechanic.',
   },
   {
-    id: 'bitcoin-vs-the-singularity',
-    cabinetNumber: '04',
+    id: 'bitcoin-singularity',
+    index: '04',
     title: 'BITCOIN vs THE SINGULARITY',
-    url: 'https://playbvs.xyz/',
-    repo: 'https://github.com/kungFuDOOM/bitcoin-singularity',
+    liveUrl: 'https://playbvs.xyz/',
+    repoUrl: 'https://github.com/kungFuDOOM/bitcoin-singularity',
     genre: 'Co-op FPS',
-    category: 'Action & FPS',
     accent: '#f59e0b',
-    accentSecondary: '#ef4444',
-    tags: ['3D FPS', '4P Co-op', 'Wave Shooter'],
-    description:
-      'Solo or four-player online co-op 3D FPS. Push north through a ruined city with your squad against ten waves of Singularity machines.',
-    posterPattern: 'scan',
-  },
-  {
-    id: 'drivegp',
-    cabinetNumber: '05',
-    title: 'DriveGP',
-    url: 'https://drivegp.xyz/',
-    repo: 'https://github.com/kungFuDOOM/drive',
-    genre: 'Arcade Racing',
-    category: 'Arcade & Sports',
-    accent: '#ef4444',
-    accentSecondary: '#f97316',
-    tags: ['Pixel Art', 'Three.js', 'Open Wheel'],
-    description:
-      'Original pixel-art open-wheel arcade racing game built in Three.js with custom teams, tight corners, and fast circuit runs.',
-    posterPattern: 'diagonal',
+    accentRgb: '245, 158, 11',
+    accentVec3: [245 / 255, 158 / 255, 11 / 255],
+    accentInk: '#07080d',
+    tagline: 'Solo or four-player co-op FPS against ten waves of Singularity machines.',
   },
   {
     id: 'nightloom',
-    cabinetNumber: '06',
+    index: '05',
     title: 'NIGHTLOOM',
-    url: 'https://kungfudoom.github.io/nightloom/',
-    repo: 'https://github.com/kungFuDOOM/nightloom',
+    liveUrl: 'https://kungfudoom.github.io/nightloom/',
+    repoUrl: 'https://github.com/kungFuDOOM/nightloom',
     genre: 'Open World Action',
-    category: 'Action & FPS',
     accent: '#fbbf24',
-    accentSecondary: '#a855f7',
-    tags: ['Rope Swinging', '3D City', 'Custom GLSL'],
-    description:
-      'Open-world third-person rope-swinging in a painted city at night. Spin amber silk between towers, climb walls, and race checkpoints.',
-    posterPattern: 'radial',
+    accentRgb: '251, 191, 36',
+    accentVec3: [251 / 255, 191 / 255, 36 / 255],
+    accentInk: '#07080d',
+    tagline: 'Rope-swing through a painted city at night on threads of amber silk.',
   },
   {
     id: 'mall-of-the-dead',
-    cabinetNumber: '07',
+    index: '06',
     title: 'Mall of the Dead',
-    url: 'https://kungfudoom.github.io/zombies/',
-    repo: 'https://github.com/kungFuDOOM/zombies',
+    liveUrl: 'https://kungfudoom.github.io/zombies/',
+    repoUrl: 'https://github.com/kungFuDOOM/zombies',
     genre: '90s Zombie Arcade',
-    category: 'RPG & Survival',
     accent: '#dc2626',
-    accentSecondary: '#f43f5e',
-    tags: ['3D Co-op', 'Timed Choices', '90s Retro'],
-    description:
-      'Retro 90s 3D co-op mall zombie arcade game set on Black Friday 1994, mixing zombie survival with timed choices that carry consequences.',
-    posterPattern: 'scan',
+    accentRgb: '220, 38, 38',
+    accentVec3: [220 / 255, 38 / 255, 38 / 255],
+    accentInk: '#ffffff',
+    tagline: 'Retro 90s co-op mall zombie arcade with timed choices that matter.',
   },
   {
     id: 'below-the-line',
-    cabinetNumber: '08',
+    index: '07',
     title: 'BELOW THE LINE',
-    url: 'https://kungfudoom.github.io/below-the-line/',
-    repo: 'https://github.com/kungFuDOOM/below-the-line',
+    liveUrl: 'https://kungfudoom.github.io/below-the-line/',
+    repoUrl: 'https://github.com/kungFuDOOM/below-the-line',
     genre: 'Survival Horror',
-    category: 'RPG & Survival',
     accent: '#06b6d4',
-    accentSecondary: '#3b82f6',
-    tags: ['Cave Diving', '3D Sandbox', 'Web Audio'],
-    description:
-      'Third-person diegetic cave-diving survival horror sandbox with underwater 3D caverns, BVH collision, and procedural Web Audio.',
-    posterPattern: 'radial',
+    accentRgb: '6, 182, 212',
+    accentVec3: [6 / 255, 182 / 255, 212 / 255],
+    accentInk: '#04090d',
+    tagline: 'Third-person cave-diving survival horror in deep underwater caverns.',
   },
   {
     id: 'harambe-jungle-brawl',
-    cabinetNumber: '09',
+    index: '08',
     title: 'Harambe: Jungle Brawl',
-    url: 'https://playharambe.fun/',
-    repo: 'https://github.com/kungFuDOOM/harambe-escape',
+    liveUrl: 'https://playharambe.fun/',
+    repoUrl: 'https://github.com/kungFuDOOM/harambe-escape',
     genre: 'Arcade Brawler',
-    category: 'Arcade & Sports',
     accent: '#22c55e',
-    accentSecondary: '#eab308',
-    tags: ['Beat Em Up', 'Retro Arcade', 'Side Scroller'],
-    description:
-      'Retro side-scrolling arcade beat em up inspired by Turtles in Time. Escape the Cincinnati Zoo and brawl your way to the jungle.',
-    posterPattern: 'diagonal',
-  },
-  {
-    id: 'hushbell',
-    cabinetNumber: '10',
-    title: 'Hushbell',
-    url: 'https://kungfudoom.github.io/comfy/',
-    repo: 'https://github.com/kungFuDOOM/comfy',
-    genre: 'Cozy Life Sim',
-    category: 'Cozy & World',
-    accent: '#a78bfa',
-    accentSecondary: '#38bdf8',
-    tags: ['Cozy', 'Island Village', 'Relaxing'],
-    description:
-      'Cozy original island village life-sim set on Sugarlily Isle. Wake the snowy island one small kindness at a time until the Hush Bell rings.',
-    posterPattern: 'radial',
+    accentRgb: '34, 197, 94',
+    accentVec3: [34 / 255, 197 / 255, 94 / 255],
+    accentInk: '#050b07',
+    tagline: 'Retro side-scrolling beat em up: escape the zoo and brawl to the jungle.',
   },
   {
     id: 'scaper',
-    cabinetNumber: '11',
+    index: '09',
     title: 'Scaper',
-    url: 'https://kungfudoom.github.io/scapr/',
-    repo: 'https://github.com/kungFuDOOM/scapr',
+    liveUrl: 'https://kungfudoom.github.io/scapr/',
+    repoUrl: 'https://github.com/kungFuDOOM/scapr',
     genre: 'Browser MMO-Lite',
-    category: 'Cozy & World',
     accent: '#10b981',
-    accentSecondary: '#06b6d4',
-    tags: ['3D Low Poly', 'Skilling', 'City RPG'],
-    description:
-      'Modern-day browser MMO-lite in a stylized low-poly city at dusk. Chop, mine, fish for XP, bank loot, meet townsfolk, and run errands.',
-    posterPattern: 'hex',
+    accentRgb: '16, 185, 129',
+    accentVec3: [16 / 255, 185 / 255, 129 / 255],
+    accentInk: '#050b09',
+    tagline: 'Chop, mine and fish for XP in a stylized low-poly city at dusk.',
   },
   {
     id: 'title-tbd-honr',
-    cabinetNumber: '12',
+    index: '10',
     title: 'TITLE TBD (Honr)',
-    url: 'https://kungfudoom.github.io/honr/',
-    repo: 'https://github.com/kungFuDOOM/honr',
+    liveUrl: 'https://kungfudoom.github.io/honr/',
+    repoUrl: 'https://github.com/kungFuDOOM/honr',
     genre: 'Melee Dueler',
-    category: 'Action & FPS',
     accent: '#f43f5e',
-    accentSecondary: '#fb923c',
-    tags: ['3D Arena', 'Directional Combat', 'Best of 3'],
-    description:
-      '3D directional melee arena duel. Lock on, match stances, and trade lights, heavies, parries, and guard breaks in best-of-three bouts.',
-    posterPattern: 'grid',
+    accentRgb: '244, 63, 94',
+    accentVec3: [244 / 255, 63 / 255, 94 / 255],
+    accentInk: '#ffffff',
+    tagline: 'Directional melee duels: lock on, match stances, parry and break guard.',
   },
   {
     id: 'birds-with-guns',
-    cabinetNumber: '13',
+    index: '11',
     title: 'Birds with Guns',
-    url: 'https://birds-with-guns.vercel.app/',
-    repo: 'https://github.com/kungFuDOOM/birds-with-guns',
+    liveUrl: 'https://birds-with-guns.vercel.app/',
+    repoUrl: 'https://github.com/kungFuDOOM/birds-with-guns',
     genre: 'Top-Down Shooter',
-    category: 'Action & FPS',
     accent: '#fb923c',
-    accentSecondary: '#facc15',
-    tags: ['Top Down', 'Arcade Action', 'Fast Paced'],
-    description:
-      'Fast top-down arcade shooter where you play as the hawk. The humans brought shotguns, and so did the birds.',
-    posterPattern: 'scan',
+    accentRgb: '251, 146, 60',
+    accentVec3: [251 / 255, 146 / 255, 60 / 255],
+    accentInk: '#07080d',
+    tagline: 'Fast top-down shooter: you are the hawk, and the birds brought guns.',
   },
 ];
