@@ -1,6 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#090a0f"/>
-  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="2"/>
-  <path d="M18 16H26V29L39 16H49L34 31L50 48H40L26 33V48H18V16Z" fill="#f8fafc"/>
-  <circle cx="48" cy="18" r="4" fill="#ef4444"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#151a2b"/>
+      <stop offset="0.55" stop-color="#080a13"/>
+      <stop offset="1" stop-color="#05060b"/>
+    </radialGradient>
+    <linearGradient id="bd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="0.3" stop-color="#f59e0b"/>
+      <stop offset="0.7" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <linearGradient id="tx" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c3ccd9"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#facc15"/>
+      <stop offset="0.45" stop-color="#ef4444"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="13" fill="url(#bg)"/>
+  <rect x="3.5" y="3.5" width="57" height="57" rx="10.5" fill="none" stroke="url(#bd)" stroke-width="2.2"/>
+  
+  <rect x="16" y="44" width="32" height="2.6" rx="1.3" fill="url(#bar)"/>
+  <circle cx="50" cy="14" r="2.6" fill="#ef4444"/>
+<path d="M16.82 33.56V32.86L24.03 37.50H19.38L13.26 33.25L18.91 29.50H23.36ZM10.16 29.50H13.28V37.50H10.16Z M37.64 29.50V31.88H28.17V32.94H35.92V35.06H28.17V37.50H25.04V29.50Z M46.13 37.75Q44.51 37.75 43.15 37.56Q41.79 37.36 40.80 36.89Q39.81 36.42 39.26 35.61Q38.72 34.80 38.72 33.56Q38.72 32.33 39.27 31.49Q39.82 30.66 40.85 30.17Q41.88 29.68 43.31 29.46Q44.74 29.25 46.51 29.25Q48.82 29.25 50.39 29.68Q51.96 30.10 52.78 30.88Q53.61 31.66 53.67 32.74H50.42Q50.27 32.46 49.87 32.21Q49.47 31.95 48.67 31.79Q47.87 31.62 46.51 31.62Q44.91 31.62 43.91 31.82Q42.91 32.01 42.44 32.44Q41.98 32.86 41.98 33.56Q41.98 34.17 42.46 34.58Q42.93 34.98 43.98 35.17Q45.03 35.38 46.76 35.38Q47.97 35.38 48.86 35.27Q49.76 35.16 50.49 34.94Q51.22 34.71 51.94 34.38L52.24 34.74Q51.47 36.20 49.94 36.98Q48.42 37.75 46.13 37.75ZM51.39 37.50Q51.39 37.12 51.49 36.65Q51.59 36.17 51.75 35.66Q51.91 35.14 52.06 34.67H47.18V33.36H53.84V37.50Z" fill="url(#tx)"/>
 </svg>
