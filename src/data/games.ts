@@ -11,6 +11,14 @@ export type GameId =
   | 'birds-with-guns'
   | 'neon-breaker';
 
+export type ShaderMood =
+  | 'arcade-prism'
+  | 'ember-forge'
+  | 'chrono-grid'
+  | 'neon-vapor'
+  | 'abyss-caustic'
+  | 'dusk-horizon';
+
 export interface GameEntry {
   id: GameId;
   index: string;
@@ -25,10 +33,14 @@ export interface GameEntry {
   accentSecondary: string;
   accentSecondaryRgb: string;
   accentVec3: [number, number, number];
+  accentSecondaryVec3: [number, number, number];
   accentInk: string;
   tagline: string;
   landscapePreferred?: boolean;
   artFocus?: string;
+  shaderMood: ShaderMood;
+  cartCode: string;
+  modeTag: string;
 }
 
 export const GITHUB_ORG_URL = 'https://github.com/kungFuDOOM';
@@ -48,9 +60,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#ef4444',
     accentSecondaryRgb: '239, 68, 68',
     accentVec3: [250 / 255, 204 / 255, 21 / 255],
+    accentSecondaryVec3: [239 / 255, 68 / 255, 68 / 255],
     accentInk: '#07080d',
     tagline: 'Draft five Pokémon and run full-court 5-on-5 arcade basketball.',
     artFocus: '50% 35%',
+    shaderMood: 'arcade-prism',
+    cartCode: 'KFG-01A',
+    modeTag: 'SOLO / ONLINE',
   },
   {
     id: 'gauntlet-legends',
@@ -66,10 +82,14 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#eab308',
     accentSecondaryRgb: '234, 179, 8',
     accentVec3: [249 / 255, 115 / 255, 22 / 255],
+    accentSecondaryVec3: [234 / 255, 179 / 255, 8 / 255],
     accentInk: '#07080d',
     tagline: 'Battle through torch-lit 3D dungeons in this arcade classic remake.',
     landscapePreferred: true,
     artFocus: '50% 42%',
+    shaderMood: 'ember-forge',
+    cartCode: 'KFG-02R',
+    modeTag: '3D ACTION RPG',
   },
   {
     id: 'second-hand',
@@ -85,9 +105,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#f59e0b',
     accentSecondaryRgb: '245, 158, 11',
     accentVec3: [56 / 255, 189 / 255, 248 / 255],
+    accentSecondaryVec3: [245 / 255, 158 / 255, 11 / 255],
     accentInk: '#05080f',
     tagline: 'A military sci-fi FPS built around an instant time-shift mechanic.',
     artFocus: '55% 48%',
+    shaderMood: 'chrono-grid',
+    cartCode: 'KFG-03T',
+    modeTag: '1P FPS / 60FPS',
   },
   {
     id: 'bitcoin-singularity',
@@ -103,10 +127,14 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#ef4444',
     accentSecondaryRgb: '239, 68, 68',
     accentVec3: [245 / 255, 158 / 255, 11 / 255],
+    accentSecondaryVec3: [239 / 255, 68 / 255, 68 / 255],
     accentInk: '#07080d',
     tagline: 'Solo or four-player co-op FPS against ten waves of Singularity machines.',
     landscapePreferred: true,
     artFocus: '50% 38%',
+    shaderMood: 'chrono-grid',
+    cartCode: 'KFG-04X',
+    modeTag: '1-4P CO-OP',
   },
   {
     id: 'mall-of-the-dead',
@@ -122,10 +150,14 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#38bdf8',
     accentSecondaryRgb: '56, 189, 248',
     accentVec3: [236 / 255, 72 / 255, 153 / 255],
+    accentSecondaryVec3: [56 / 255, 189 / 255, 248 / 255],
     accentInk: '#07080d',
     tagline: 'Retro 90s co-op mall zombie arcade with timed choices that matter.',
     landscapePreferred: true,
     artFocus: '50% 42%',
+    shaderMood: 'neon-vapor',
+    cartCode: 'KFG-05Z',
+    modeTag: 'SOLO / CO-OP',
   },
   {
     id: 'below-the-line',
@@ -141,9 +173,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#3b82f6',
     accentSecondaryRgb: '59, 130, 246',
     accentVec3: [34 / 255, 211 / 255, 238 / 255],
+    accentSecondaryVec3: [59 / 255, 130 / 255, 246 / 255],
     accentInk: '#04090d',
     tagline: 'Third-person cave-diving survival horror in deep underwater caverns.',
     artFocus: '50% 45%',
+    shaderMood: 'abyss-caustic',
+    cartCode: 'KFG-06D',
+    modeTag: '3RD PERSON HORROR',
   },
   {
     id: 'harambe-jungle-brawl',
@@ -159,9 +195,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#facc15',
     accentSecondaryRgb: '250, 204, 21',
     accentVec3: [34 / 255, 197 / 255, 94 / 255],
+    accentSecondaryVec3: [250 / 255, 204 / 255, 21 / 255],
     accentInk: '#050b07',
     tagline: 'Retro side-scrolling beat em up: escape the zoo and brawl to the jungle.',
     artFocus: '50% 45%',
+    shaderMood: 'arcade-prism',
+    cartCode: 'KFG-07B',
+    modeTag: 'SIDE-SCROLLER',
   },
   {
     id: 'scaper',
@@ -177,9 +217,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#fbbf24',
     accentSecondaryRgb: '251, 191, 36',
     accentVec3: [251 / 255, 113 / 255, 133 / 255],
+    accentSecondaryVec3: [251 / 255, 191 / 255, 36 / 255],
     accentInk: '#07080d',
     tagline: 'Chop, mine and fish for XP in a stylized low-poly city at dusk.',
     artFocus: '50% 40%',
+    shaderMood: 'dusk-horizon',
+    cartCode: 'KFG-08S',
+    modeTag: 'OPEN WORLD',
   },
   {
     id: 'title-tbd-honr',
@@ -195,9 +239,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#f59e0b',
     accentSecondaryRgb: '245, 158, 11',
     accentVec3: [244 / 255, 63 / 255, 94 / 255],
+    accentSecondaryVec3: [245 / 255, 158 / 255, 11 / 255],
     accentInk: '#ffffff',
     tagline: 'Directional melee duels: lock on, match stances, parry and break guard.',
     artFocus: '55% 45%',
+    shaderMood: 'dusk-horizon',
+    cartCode: 'KFG-09H',
+    modeTag: '1V1 DUEL',
   },
   {
     id: 'birds-with-guns',
@@ -213,9 +261,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#eab308',
     accentSecondaryRgb: '234, 179, 8',
     accentVec3: [251 / 255, 146 / 255, 60 / 255],
+    accentSecondaryVec3: [234 / 255, 179 / 255, 8 / 255],
     accentInk: '#07080d',
     tagline: 'Fast top-down shooter: you are the hawk, and the birds brought guns.',
     artFocus: '50% 48%',
+    shaderMood: 'ember-forge',
+    cartCode: 'KFG-10G',
+    modeTag: 'TWIN-STICK',
   },
   {
     id: 'neon-breaker',
@@ -231,9 +283,13 @@ export const GAMES: readonly GameEntry[] = [
     accentSecondary: '#22d3ee',
     accentSecondaryRgb: '34, 211, 238',
     accentVec3: [244 / 255, 63 / 255, 94 / 255],
+    accentSecondaryVec3: [34 / 255, 211 / 255, 238 / 255],
     accentInk: '#ffffff',
     tagline: 'Pixel-art anime arcade fighter: fireballs, dragon uppercuts and cinematic supers on a rainy rooftop.',
     landscapePreferred: true,
     artFocus: '50% 50%',
+    shaderMood: 'neon-vapor',
+    cartCode: 'KFG-11N',
+    modeTag: '2D ARCADE VERSUS',
   },
 ];

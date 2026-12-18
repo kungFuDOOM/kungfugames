@@ -1,9 +1,9 @@
 export function iconBrandMark(): string {
   return `
     <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect x="1.5" y="1.5" width="29" height="29" rx="7" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5"/>
+      <rect x="1.5" y="1.5" width="29" height="29" rx="7" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
       <path d="M9 8H13.5V14.8L20.5 8H25.8L17.8 15.8L26.2 24H20.8L13.5 16.8V24H9V8Z" fill="currentColor"/>
-      <circle cx="24" cy="9" r="2.2" fill="var(--accent)"/>
+      <circle cx="24" cy="9" r="2.4" fill="var(--accent)"/>
     </svg>
   `;
 }
@@ -61,6 +61,15 @@ export function iconMenu(): string {
       <rect x="14" y="4" width="7" height="7" rx="1.5"/>
       <rect x="3" y="14" width="7" height="7" rx="1.5"/>
       <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    </svg>
+  `;
+}
+
+export function iconClose(): string {
+  return `
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18"/>
+      <line x1="6" y1="6" x2="18" y2="18"/>
     </svg>
   `;
 }
