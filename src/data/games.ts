@@ -162,7 +162,7 @@ export const GAMES: readonly GameEntry[] = [
     id: 'birds-with-guns',
     index: '11',
     title: 'Birds with Guns',
-    liveUrl: 'https://birds-with-guns.vercel.app/',
+    liveUrl: 'https://kungfudoom.github.io/birds-with-guns/',
     repoUrl: 'https://github.com/kungFuDOOM/birds-with-guns',
     genre: 'Top-Down Shooter',
     accent: '#fb923c',
