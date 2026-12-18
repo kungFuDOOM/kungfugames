@@ -8,7 +8,8 @@ export type GameId =
   | 'harambe-jungle-brawl'
   | 'scaper'
   | 'title-tbd-honr'
-  | 'birds-with-guns';
+  | 'birds-with-guns'
+  | 'neon-breaker';
 
 export interface GameEntry {
   id: GameId;
@@ -215,5 +216,24 @@ export const GAMES: readonly GameEntry[] = [
     accentInk: '#07080d',
     tagline: 'Fast top-down shooter: you are the hawk, and the birds brought guns.',
     artFocus: '50% 48%',
+  },
+  {
+    id: 'neon-breaker',
+    index: '11',
+    title: 'NEON BREAKER',
+    liveUrl: 'https://kungfudoom.github.io/neon-breaker/',
+    repoUrl: 'https://github.com/kungFuDOOM/neon-breaker',
+    cover: './assets/games/neon-breaker.jpg',
+    genre: 'Anime Fighting',
+    kicker: '2D PIXEL FIGHTER',
+    accent: '#f43f5e',
+    accentRgb: '244, 63, 94',
+    accentSecondary: '#22d3ee',
+    accentSecondaryRgb: '34, 211, 238',
+    accentVec3: [244 / 255, 63 / 255, 94 / 255],
+    accentInk: '#ffffff',
+    tagline: 'Pixel-art anime arcade fighter: fireballs, dragon uppercuts and cinematic supers on a rainy rooftop.',
+    landscapePreferred: true,
+    artFocus: '50% 50%',
   },
 ];
