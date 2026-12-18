@@ -2,14 +2,16 @@ import './styles.css';
 import { GAMES, GITHUB_ORG_URL, type GameEntry } from './data/games';
 import {
   iconBrandMark,
-  iconChevronLeft,
-  iconChevronRight,
+  iconChevronDown,
+  iconChevronUp,
   iconClose,
+  iconDoubleChevronDown,
   iconExternal,
   iconGamepad,
   iconGitHub,
   iconMenu,
   iconPlay,
+  iconReload,
   iconSoundOff,
   iconSoundOn,
 } from './icons';
@@ -38,7 +40,8 @@ function renderAnimatedTitle(title: string): DocumentFragment {
       const charSpan = document.createElement('span');
       charSpan.className = 'title-char';
       charSpan.textContent = ch;
-      charSpan.style.setProperty('--char-i', String(charIndex));
+      // Cap stagger index so long titles stay super snappy (<= 380ms total)
+      charSpan.style.setProperty('--char-i', String(Math.min(charIndex, 14)));
       wordSpan.appendChild(charSpan);
       charIndex += 1;
     }
@@ -57,6 +60,13 @@ function wrapIndex(idx: number): number {
   return ((idx % GAMES.length) + GAMES.length) % GAMES.length;
 }
 
+interface EjectFromState {
+  y: number;
+  z: number;
+  rx: number;
+  scale: number;
+}
+
 function mountApp(): void {
   const root = document.getElementById('app');
   if (!root) return;
@@ -65,20 +75,19 @@ function mountApp(): void {
   let activeIndex = getInitialIndex();
   let isPlaying = false;
   let isVaultOpen = false;
-  let lastWheelAt = 0;
-  let activeScreenSlot = 0;
+  let hasNavigated = false;
   let vuPulseEnergy = 0.28;
+  let lockFlashTimer = 0;
+  let odometerTimer = 0;
 
   const audio = new ConsoleAudio((strength) => {
     vuPulseEnergy = Math.min(1.0, Math.max(vuPulseEnergy, strength));
   });
 
-  const ledSegmentsHtml = GAMES.map(
-    (g, idx) =>
-      `<button type="button" class="led-seg" data-led-idx="${idx}" aria-label="Jump to ${g.index} ${g.title}" title="${g.index} ${g.title}"></button>`
+  const eqBarsHtml = Array.from(
+    { length: 8 },
+    (_, i) => `<span class="eq-bar" style="--bar-i:${i}"></span>`
   ).join('');
-
-  const eqBarsHtml = Array.from({ length: 8 }, (_, i) => `<span class="eq-bar" style="--bar-i:${i}"></span>`).join('');
 
   root.innerHTML = `
     <div class="console-shell" id="console-shell">
@@ -126,7 +135,7 @@ function mountApp(): void {
           </div>
 
           <div class="topbar-telemetry" aria-hidden="true">
-            <span class="telemetry-chip">KFG-OS 01</span>
+            <span class="telemetry-chip">KFG-OS // STACK</span>
             <span class="telemetry-sep">/</span>
             <span class="telemetry-code" id="topbar-cart-code">${GAMES[activeIndex].cartCode}</span>
             <span class="topbar-eq" id="topbar-eq">${eqBarsHtml}</span>
@@ -144,7 +153,7 @@ function mountApp(): void {
               <span class="vault-dot" aria-hidden="true"></span>
               <span class="vault-icon">${iconMenu()}</span>
               <span class="vault-count">${GAMES.length}</span>
-              <span class="vault-label">PLAYABLE</span>
+              <span class="vault-label">VAULT</span>
             </button>
 
             <div class="gamepad-badge" id="gamepad-badge" hidden aria-live="polite">
@@ -173,13 +182,11 @@ function mountApp(): void {
           <section class="hero-command" id="hero-content" aria-label="Selected game details">
             <div class="hero-eyebrow">
               <div class="hero-counter" aria-label="Selected game number">
-                <span class="counter-current" id="counter-current">01</span>
+                <span class="odometer-viewport" id="odometer-viewport">
+                  <span class="counter-current" id="counter-current">${GAMES[activeIndex].index}</span>
+                </span>
                 <span class="counter-sep">/</span>
                 <span class="counter-total">${totalCount}</span>
-              </div>
-
-              <div class="slot-leds" id="slot-leds" role="group" aria-label="Quick cartridge slot selector">
-                ${ledSegmentsHtml}
               </div>
 
               <span class="genre-chip" id="hero-genre">
@@ -237,8 +244,8 @@ function mountApp(): void {
 
             <div class="hud-hints" aria-hidden="true">
               <span class="hint-item">
-                <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>1-9</kbd>
-                <span>Browse</span>
+                <kbd>&uarr;</kbd><kbd>&darr;</kbd><span class="hint-pill-scroll">SCROLL</span>
+                <span>Dive Stack</span>
               </span>
               <span class="hint-item">
                 <kbd>Enter</kbd>
@@ -257,32 +264,44 @@ function mountApp(): void {
             </div>
           </section>
 
-          <section class="cartridge-stage" id="cartridge-stage" aria-label="3D cartridge showcase">
-            <div class="cart-deck-3d" id="cart-deck-3d">
+          <section class="cartridge-stage" id="cartridge-stage" aria-label="3D vertical cartridge stack">
+            <div class="cart-stack-3d" id="cart-stack-3d">
               <button
                 type="button"
                 class="cart-peek cart-peek-prev"
                 id="cart-peek-prev"
-                aria-label="Select previous game"
+                aria-label="Previous game"
               >
                 <img class="cart-peek-img" id="cart-peek-prev-img" alt="" decoding="async" />
                 <span class="cart-peek-scrim" aria-hidden="true"></span>
-                <span class="cart-peek-index" id="cart-peek-prev-idx"></span>
+                <span class="cart-peek-meta">
+                  <span class="cart-peek-arrow">${iconChevronUp()}</span>
+                  <span class="cart-peek-index" id="cart-peek-prev-idx"></span>
+                  <span class="cart-peek-title" id="cart-peek-prev-title"></span>
+                </span>
               </button>
 
               <button
                 type="button"
                 class="cart-peek cart-peek-next"
                 id="cart-peek-next"
-                aria-label="Select next game"
+                aria-label="Next game"
               >
                 <img class="cart-peek-img" id="cart-peek-next-img" alt="" decoding="async" />
                 <span class="cart-peek-scrim" aria-hidden="true"></span>
-                <span class="cart-peek-index" id="cart-peek-next-idx"></span>
+                <span class="cart-peek-meta">
+                  <span class="cart-peek-arrow">${iconChevronDown()}</span>
+                  <span class="cart-peek-index" id="cart-peek-next-idx"></span>
+                  <span class="cart-peek-title" id="cart-peek-next-title"></span>
+                </span>
               </button>
+
+              <div class="cart-eject-layer" id="cart-eject-layer" aria-hidden="true"></div>
 
               <div class="cart-hero-anchor" id="cart-hero-anchor">
                 <div class="cart-hero" id="cart-hero" role="button" tabindex="0" aria-label="Launch selected game">
+                  <div class="cart-rim-flash" id="cart-rim-flash" aria-hidden="true"></div>
+
                   <div class="cart-chassis-top">
                     <div class="cart-grip" aria-hidden="true">
                       <span></span><span></span><span></span><span></span><span></span>
@@ -295,15 +314,13 @@ function mountApp(): void {
                   </div>
 
                   <div class="cart-screen" id="cart-screen">
-                    <div class="cart-art-slot is-active" id="cart-art-slot-0">
-                      <img class="cart-art-img" id="cart-art-img-0" alt="" decoding="async" />
-                    </div>
-                    <div class="cart-art-slot" id="cart-art-slot-1">
-                      <img class="cart-art-img" id="cart-art-img-1" alt="" decoding="async" />
-                    </div>
+                    <img class="cart-art-img" id="cart-art-img" alt="" decoding="async" />
+                    <img class="cart-chroma cart-chroma-r" id="cart-chroma-r" alt="" aria-hidden="true" decoding="async" />
+                    <img class="cart-chroma cart-chroma-b" id="cart-chroma-b" alt="" aria-hidden="true" decoding="async" />
 
                     <span class="cart-holo" aria-hidden="true"></span>
                     <span class="cart-scanline" aria-hidden="true"></span>
+                    <span class="cart-energy-pulse" id="cart-energy-pulse" aria-hidden="true"></span>
                     <span class="cart-sweep" id="cart-sweep" aria-hidden="true"></span>
 
                     <span class="cart-corner cart-corner-tl" aria-hidden="true"></span>
@@ -324,53 +341,46 @@ function mountApp(): void {
                 </div>
 
                 <div class="cart-floor-glow" aria-hidden="true"></div>
-
-                <button
-                  type="button"
-                  class="mobile-stage-arrow mobile-stage-prev"
-                  id="mobile-prev"
-                  aria-label="Previous game"
-                >
-                  ${iconChevronLeft()}
-                </button>
-                <button
-                  type="button"
-                  class="mobile-stage-arrow mobile-stage-next"
-                  id="mobile-next"
-                  aria-label="Next game"
-                >
-                  ${iconChevronRight()}
-                </button>
               </div>
             </div>
           </section>
-        </main>
 
-        <nav class="dock-section" aria-label="Game cartridge library">
-          <div class="dock-shell">
+          <nav class="vertical-rail" id="vertical-rail" aria-label="Game stack navigator">
             <button
               type="button"
-              class="dock-arrow dock-arrow-prev"
-              id="dock-prev"
+              class="rail-nav-btn rail-nav-prev"
+              id="rail-prev"
               aria-label="Previous game"
+              title="Previous game (Up)"
             >
-              ${iconChevronLeft()}
+              ${iconChevronUp()}
             </button>
 
-            <div class="dock-viewport">
-              <div class="dock-track" id="dock-track" role="tablist" aria-label="Games"></div>
-            </div>
+            <div class="rail-track" id="rail-track" role="tablist" aria-orientation="vertical" aria-label="All 11 games"></div>
 
             <button
               type="button"
-              class="dock-arrow dock-arrow-next"
-              id="dock-next"
+              class="rail-nav-btn rail-nav-next"
+              id="rail-next"
               aria-label="Next game"
+              title="Next game (Down)"
             >
-              ${iconChevronRight()}
+              ${iconChevronDown()}
             </button>
-          </div>
-        </nav>
+          </nav>
+
+          <button
+            type="button"
+            class="scroll-cue"
+            id="scroll-cue"
+            aria-label="Scroll or swipe down to next game"
+          >
+            <span class="scroll-cue-mouse" aria-hidden="true"><span class="scroll-cue-wheel"></span></span>
+            <span class="scroll-cue-text-desktop">SCROLL / SWIPE DOWN</span>
+            <span class="scroll-cue-text-mobile">SWIPE UP FOR NEXT</span>
+            <span class="scroll-cue-chevrons" aria-hidden="true">${iconDoubleChevronDown()}</span>
+          </button>
+        </main>
       </div>
 
       <div class="vault-overlay" id="vault-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="All 11 games vault">
@@ -399,8 +409,17 @@ function mountApp(): void {
           <span class="play-live-dot" aria-hidden="true"></span>
           <span class="play-game-name" id="play-game-name"></span>
         </div>
+        <button
+          type="button"
+          class="play-icon-btn"
+          id="play-reload-btn"
+          aria-label="Reload game"
+          title="Reload game"
+        >
+          ${iconReload()}
+        </button>
         <a
-          class="play-ext-btn"
+          class="play-icon-btn"
           id="play-ext-btn"
           href="${GAMES[0].liveUrl}"
           target="_blank"
@@ -432,8 +451,9 @@ function mountApp(): void {
   const soundLabel = document.getElementById('sound-label') as HTMLElement;
   const gamepadBadge = document.getElementById('gamepad-badge') as HTMLElement;
 
+  const hudStage = document.getElementById('hud-stage') as HTMLElement;
   const heroContent = document.getElementById('hero-content') as HTMLElement;
-  const counterCurrent = document.getElementById('counter-current') as HTMLElement;
+  const odometerViewport = document.getElementById('odometer-viewport') as HTMLElement;
   const heroGenreText = document.getElementById('hero-genre-text') as HTMLElement;
   const heroCartCode = document.getElementById('hero-cart-code') as HTMLElement;
   const heroKicker = document.getElementById('hero-kicker') as HTMLElement;
@@ -448,27 +468,28 @@ function mountApp(): void {
   const cartHero = document.getElementById('cart-hero') as HTMLElement;
   const cartSerial = document.getElementById('cart-serial') as HTMLElement;
   const cartBottomTitle = document.getElementById('cart-bottom-title') as HTMLElement;
+  const cartArtImg = document.getElementById('cart-art-img') as HTMLImageElement;
+  const cartChromaR = document.getElementById('cart-chroma-r') as HTMLImageElement;
+  const cartChromaB = document.getElementById('cart-chroma-b') as HTMLImageElement;
   const cartSweep = document.getElementById('cart-sweep') as HTMLElement;
-  const cartArtSlots = [
-    document.getElementById('cart-art-slot-0') as HTMLElement,
-    document.getElementById('cart-art-slot-1') as HTMLElement,
-  ];
-  const cartArtImgs = [
-    document.getElementById('cart-art-img-0') as HTMLImageElement,
-    document.getElementById('cart-art-img-1') as HTMLImageElement,
-  ];
+  const cartEnergyPulse = document.getElementById('cart-energy-pulse') as HTMLElement;
+  const cartRimFlash = document.getElementById('cart-rim-flash') as HTMLElement;
+  const cartEjectLayer = document.getElementById('cart-eject-layer') as HTMLElement;
+
   const cartPeekPrev = document.getElementById('cart-peek-prev') as HTMLButtonElement;
   const cartPeekPrevImg = document.getElementById('cart-peek-prev-img') as HTMLImageElement;
   const cartPeekPrevIdx = document.getElementById('cart-peek-prev-idx') as HTMLElement;
+  const cartPeekPrevTitle = document.getElementById('cart-peek-prev-title') as HTMLElement;
+
   const cartPeekNext = document.getElementById('cart-peek-next') as HTMLButtonElement;
   const cartPeekNextImg = document.getElementById('cart-peek-next-img') as HTMLImageElement;
   const cartPeekNextIdx = document.getElementById('cart-peek-next-idx') as HTMLElement;
-  const mobilePrev = document.getElementById('mobile-prev') as HTMLButtonElement;
-  const mobileNext = document.getElementById('mobile-next') as HTMLButtonElement;
+  const cartPeekNextTitle = document.getElementById('cart-peek-next-title') as HTMLElement;
 
-  const dockTrack = document.getElementById('dock-track') as HTMLElement;
-  const dockPrev = document.getElementById('dock-prev') as HTMLButtonElement;
-  const dockNext = document.getElementById('dock-next') as HTMLButtonElement;
+  const railTrack = document.getElementById('rail-track') as HTMLElement;
+  const railPrev = document.getElementById('rail-prev') as HTMLButtonElement;
+  const railNext = document.getElementById('rail-next') as HTMLButtonElement;
+  const scrollCue = document.getElementById('scroll-cue') as HTMLButtonElement;
 
   const vaultOverlay = document.getElementById('vault-overlay') as HTMLElement;
   const vaultBackdrop = document.getElementById('vault-backdrop') as HTMLElement;
@@ -478,9 +499,9 @@ function mountApp(): void {
   const playBar = document.getElementById('play-bar') as HTMLElement;
   const btnExitPlay = document.getElementById('btn-exit-play') as HTMLButtonElement;
   const playGameName = document.getElementById('play-game-name') as HTMLElement;
+  const playReloadBtn = document.getElementById('play-reload-btn') as HTMLButtonElement;
   const playExtBtn = document.getElementById('play-ext-btn') as HTMLAnchorElement;
 
-  const ledButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.led-seg'));
   const allEqBars = [
     ...Array.from(topbarEq.querySelectorAll<HTMLElement>('.eq-bar')),
     ...Array.from(cartVu.querySelectorAll<HTMLElement>('.eq-bar')),
@@ -491,46 +512,43 @@ function mountApp(): void {
     audio.unlock();
     window.removeEventListener('pointerdown', unlockAudioOnce);
     window.removeEventListener('keydown', unlockAudioOnce);
+    window.removeEventListener('touchstart', unlockAudioOnce);
   };
   window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
   window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+  window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
 
-  // Build bottom dock cartridge tiles
-  const tiles: HTMLButtonElement[] = GAMES.map((game, idx) => {
+  // Build Right-Edge Vertical Rail (Mini-Cover Pills on Desktop, Sleek Edge Ticks on Mobile)
+  const railItems: HTMLButtonElement[] = GAMES.map((game, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'dock-tile';
+    btn.className = 'rail-item';
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
     btn.setAttribute('aria-label', `${game.index} ${game.title} (${game.genre})`);
     btn.dataset.index = String(idx);
-    btn.style.setProperty('--tile-accent', game.accent);
-    btn.style.setProperty('--tile-accent-rgb', game.accentRgb);
-    btn.style.setProperty('--tile-accent-2', game.accentSecondary);
+    btn.style.setProperty('--rail-accent', game.accent);
+    btn.style.setProperty('--rail-accent-rgb', game.accentRgb);
+    btn.style.setProperty('--rail-accent-2', game.accentSecondary);
 
     btn.innerHTML = `
-      <span class="tile-frame">
+      <span class="rail-tooltip" aria-hidden="true">
+        <span class="rail-tooltip-idx">${game.index}</span>
+        <span class="rail-tooltip-title">${game.title}</span>
+      </span>
+      <span class="rail-pill">
         <img
-          class="tile-cover"
+          class="rail-thumb"
           src="${game.cover}"
-          alt="${game.title} gameplay art"
+          alt=""
           loading="eager"
           decoding="async"
           style="object-position: ${game.artFocus ?? '50% 45%'}"
         />
-        <span class="tile-scrim" aria-hidden="true"></span>
-        <span class="tile-sheen" aria-hidden="true"></span>
-        <span class="tile-top-row">
-          <span class="tile-index">${game.index}</span>
-          <span class="tile-led" aria-hidden="true"></span>
-        </span>
-        <span class="tile-meta">
-          <span class="tile-genre">${game.genre}</span>
-          <span class="tile-title">${game.title}</span>
-        </span>
-        <span class="tile-active-bar" aria-hidden="true"></span>
+        <span class="rail-thumb-scrim" aria-hidden="true"></span>
+        <span class="rail-idx">${game.index}</span>
       </span>
-      <span class="tile-glow" aria-hidden="true"></span>
+      <span class="rail-tick" aria-hidden="true"></span>
     `;
 
     btn.addEventListener('mouseenter', () => {
@@ -549,7 +567,7 @@ function mountApp(): void {
       }
     });
 
-    dockTrack.appendChild(btn);
+    railTrack.appendChild(btn);
     return btn;
   });
 
@@ -583,17 +601,7 @@ function mountApp(): void {
     return card;
   });
 
-  // LED quick-jump handlers
-  ledButtons.forEach((ledBtn, idx) => {
-    ledBtn.addEventListener('click', () => {
-      if (isPlaying) return;
-      if (idx !== activeIndex) {
-        selectGame(idx, { playSound: true, direction: idx > activeIndex ? 1 : -1 });
-      }
-    });
-  });
-
-  // WebGL Textured Light-Field Stage
+  // WebGL Textured Light-Field + Velocity Warp Stage
   const initialGame = GAMES[activeIndex];
   const ambient: AmbientShaderController = createAmbientShader(ambientCanvas, ambientFallback, {
     cover: initialGame.cover,
@@ -614,33 +622,202 @@ function mountApp(): void {
     },
   });
 
-  // 3D Spring Physics Controller for Hero Cartridge Slab
+  // 3D Vertical Spring-Damper Physics Engine for Hero Cartridge Slab + Live Drag Follow
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = window.matchMedia('(pointer: fine)').matches;
 
   const spring = {
+    // 3D pointer tilt
+    tiltRx: 0,
+    tiltRy: 0,
+    vTiltRx: 0,
+    vTiltRy: 0,
+    targetTiltRx: 0,
+    targetTiltRy: 0,
+    // Vertical kinetic stack spring (Y offset px, Z depth px, pitch rotateX deg, scale)
+    y: 0,
+    vy: 0,
+    z: 0,
+    vz: 0,
     rx: 0,
-    ry: 0,
     vrx: 0,
-    vry: 0,
-    targetRx: 0,
-    targetRy: 0,
-    kickY: 0,
-    vKickY: 0,
     scale: 1,
     vScale: 0,
+    // Interactive holographic highlight coords
     holoX: 50,
     holoY: 50,
   };
 
+  // Live touch drag state
+  let isDragging = false;
+  let dragY = 0; // signed vertical drag in px (<0 = swiping up toward next, >0 = swiping down toward prev)
+  let dragVelocityY = 0; // px / ms
+
   let physRafId = 0;
   let lastPhysTime = performance.now();
 
-  function triggerCartridgeImpulse(direction: number): void {
+  function applyPeekTransforms(dragNorm: number): void {
     if (reducedMotion) return;
-    spring.vKickY += direction * 185;
-    spring.vScale -= 0.72;
+    // dragNorm < 0 => swiping UP => next game rises up & scales closer to center!
+    // dragNorm > 0 => swiping DOWN => prev game drops down & scales closer to center!
+    const isMobileViewport = window.innerWidth <= 860;
+    const baseY = isMobileViewport ? 73 : 66;
+    const baseZ = isMobileViewport ? -140 : -190;
+    const baseRx = isMobileViewport ? 32 : 34;
+
+    const nextPull = Math.max(0, -dragNorm);
+    const prevPull = Math.max(0, dragNorm);
+
+    const prevY = -baseY + prevPull * 32 - nextPull * 14;
+    const prevZ = baseZ + prevPull * 115 - nextPull * 45;
+    const prevRx = baseRx - prevPull * 24 + nextPull * 8;
+    const prevScale = 0.83 + prevPull * 0.14 - nextPull * 0.06;
+    const prevOpacity = Math.min(0.95, Math.max(0.18, 0.48 + prevPull * 0.45 - nextPull * 0.22));
+
+    const nextY = baseY - nextPull * 32 + prevPull * 14;
+    const nextZ = baseZ + nextPull * 115 - prevPull * 45;
+    const nextRx = -baseRx + nextPull * 24 - prevPull * 8;
+    const nextScale = 0.83 + nextPull * 0.14 - prevPull * 0.06;
+    const nextOpacity = Math.min(0.95, Math.max(0.18, 0.48 + nextPull * 0.45 - prevPull * 0.22));
+
+    cartPeekPrev.style.setProperty('--peek-y', `${prevY.toFixed(2)}%`);
+    cartPeekPrev.style.setProperty('--peek-z', `${prevZ.toFixed(1)}px`);
+    cartPeekPrev.style.setProperty('--peek-rx', `${prevRx.toFixed(2)}deg`);
+    cartPeekPrev.style.setProperty('--peek-scale', prevScale.toFixed(4));
+    cartPeekPrev.style.setProperty('--peek-opacity', prevOpacity.toFixed(3));
+
+    cartPeekNext.style.setProperty('--peek-y', `${nextY.toFixed(2)}%`);
+    cartPeekNext.style.setProperty('--peek-z', `${nextZ.toFixed(1)}px`);
+    cartPeekNext.style.setProperty('--peek-rx', `${nextRx.toFixed(2)}deg`);
+    cartPeekNext.style.setProperty('--peek-scale', nextScale.toFixed(4));
+    cartPeekNext.style.setProperty('--peek-opacity', nextOpacity.toFixed(3));
+  }
+
+  function resetPeekTransforms(): void {
+    cartPeekPrev.style.removeProperty('--peek-y');
+    cartPeekPrev.style.removeProperty('--peek-z');
+    cartPeekPrev.style.removeProperty('--peek-rx');
+    cartPeekPrev.style.removeProperty('--peek-scale');
+    cartPeekPrev.style.removeProperty('--peek-opacity');
+
+    cartPeekNext.style.removeProperty('--peek-y');
+    cartPeekNext.style.removeProperty('--peek-z');
+    cartPeekNext.style.removeProperty('--peek-rx');
+    cartPeekNext.style.removeProperty('--peek-scale');
+    cartPeekNext.style.removeProperty('--peek-opacity');
+  }
+
+  function spawnEjectingCartridge(
+    outgoingGame: GameEntry,
+    direction: number,
+    fromState?: EjectFromState
+  ): void {
+    if (reducedMotion) return;
+
+    // Limit concurrent ghosts during ultra-rapid scrolling so DOM stays silky fast
+    while (cartEjectLayer.children.length >= 2) {
+      cartEjectLayer.firstElementChild?.remove();
+    }
+
+    const ghost = document.createElement('div');
+    ghost.className = 'cart-eject-card';
+    ghost.style.setProperty('--eject-accent', outgoingGame.accent);
+    ghost.style.setProperty('--eject-accent-rgb', outgoingGame.accentRgb);
+
+    const startY = fromState ? fromState.y : 0;
+    const startZ = fromState ? fromState.z : 0;
+    const startRx = fromState ? fromState.rx : 0;
+    const startScale = fromState ? fromState.scale : 1;
+
+    // Direction > 0 (next game coming from bottom): outgoing tilts back & rockets UP into depth vault
+    // Direction < 0 (prev game coming from top): outgoing tilts back & rockets DOWN into depth vault
+    const isCompact = window.innerWidth < 768;
+    const endY = (direction >= 0 ? -1 : 1) * (isCompact ? 255 : 325);
+    const endZ = isCompact ? -260 : -300;
+    const endRx = direction >= 0 ? 44 : -44;
+    const endScale = 0.72;
+
+    ghost.style.setProperty('--eject-start-y', `${startY.toFixed(1)}px`);
+    ghost.style.setProperty('--eject-start-z', `${startZ.toFixed(1)}px`);
+    ghost.style.setProperty('--eject-start-rx', `${startRx.toFixed(2)}deg`);
+    ghost.style.setProperty('--eject-start-scale', startScale.toFixed(4));
+    ghost.style.setProperty('--eject-end-y', `${endY}px`);
+    ghost.style.setProperty('--eject-end-z', `${endZ}px`);
+    ghost.style.setProperty('--eject-end-rx', `${endRx}deg`);
+    ghost.style.setProperty('--eject-end-scale', String(endScale));
+
+    ghost.innerHTML = `
+      <div class="cart-chassis-top">
+        <div class="cart-grip"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="cart-top-meta">
+          <span class="cart-led"></span>
+          <span class="cart-serial">SLOT ${outgoingGame.index} // ${outgoingGame.cartCode}</span>
+        </div>
+        <span class="cart-badge-hd">EJECT</span>
+      </div>
+      <div class="cart-screen">
+        <img class="cart-art-img" src="${outgoingGame.cover}" alt="" decoding="async" />
+        <span class="cart-scanline"></span>
+      </div>
+      <div class="cart-chassis-bottom">
+        <span class="cart-bottom-title">${outgoingGame.title}</span>
+      </div>
+    `;
+
+    cartEjectLayer.appendChild(ghost);
+    // Force layout then trigger transition animation
+    void ghost.offsetWidth;
+    ghost.classList.add('is-ejecting');
+
+    window.setTimeout(() => {
+      ghost.remove();
+    }, 390);
+  }
+
+  function triggerVerticalIncomingSpring(direction: number, velocityBoost = 1.0): void {
+    if (reducedMotion) return;
+    const boost = Math.max(0.85, Math.min(1.5, velocityBoost));
+    // Direction > 0 => incoming rockets up from below; Direction < 0 => rockets down from above
+    const sign = direction >= 0 ? 1 : -1;
+
+    spring.y = sign * 188;
+    spring.vy = -sign * 420 * boost;
+    spring.z = -180;
+    spring.vz = 540 * boost;
+    spring.rx = -sign * 28;
+    spring.vrx = sign * 115 * boost;
+    spring.scale = 0.84;
+    spring.vScale = 0.95 * boost;
+
     ensurePhysLoop();
+  }
+
+  function triggerLockInFX(): void {
+    if (reducedMotion) return;
+
+    // 1. Diagonal holographic specular light-sweep
+    cartSweep.classList.remove('is-sweeping');
+    void cartSweep.offsetWidth;
+    cartSweep.classList.add('is-sweeping');
+
+    // 2. Chromatic aberration RGB ghost flash + scanline energy pulse
+    cartEnergyPulse.classList.remove('is-pulsing');
+    void cartEnergyPulse.offsetWidth;
+    cartEnergyPulse.classList.add('is-pulsing');
+
+    cartHero.classList.remove('is-chroma-burst');
+    void cartHero.offsetWidth;
+    cartHero.classList.add('is-chroma-burst');
+
+    // 3. Accent rim-glow flash synced to incoming game's accents
+    cartRimFlash.classList.remove('is-flashing');
+    void cartRimFlash.offsetWidth;
+    cartRimFlash.classList.add('is-flashing');
+
+    window.clearTimeout(lockFlashTimer);
+    lockFlashTimer = window.setTimeout(() => {
+      cartHero.classList.remove('is-chroma-burst');
+    }, 360);
   }
 
   function updateEqualizer(nowSec: number): void {
@@ -664,46 +841,90 @@ function mountApp(): void {
 
   const tickPhysics = (now: number) => {
     physRafId = 0;
-    const dt = Math.min(0.04, Math.max(0.001, (now - lastPhysTime) / 1000));
+    const dt = Math.min(0.036, Math.max(0.001, (now - lastPhysTime) / 1000));
     lastPhysTime = now;
 
     if (isPlaying) return;
 
-    // Decay equalizer energy smoothly
     vuPulseEnergy = Math.max(0, vuPulseEnergy - dt * 2.1);
     updateEqualizer(now * 0.001);
 
     if (!reducedMotion) {
-      const stiffness = 175;
-      const damping = 16;
+      if (isDragging) {
+        // Live drag-follow 3D physics
+        const clampedDrag = Math.max(-220, Math.min(220, dragY));
+        const dragNorm = clampedDrag / 180; // roughly -1.2 to +1.2
+        const resistedY = clampedDrag * 0.72;
+        const dragRx = -dragNorm * 22;
+        const dragZ = -Math.abs(dragNorm) * 95;
+        const dragScale = 1 - Math.abs(dragNorm) * 0.085;
 
-      // Tilt springs
-      const ax = (spring.targetRx - spring.rx) * stiffness - spring.vrx * damping;
-      const ay = (spring.targetRy - spring.ry) * stiffness - spring.vry * damping;
-      spring.vrx += ax * dt;
-      spring.vry += ay * dt;
-      spring.rx += spring.vrx * dt;
-      spring.ry += spring.vry * dt;
+        spring.y = resistedY;
+        spring.z = dragZ;
+        spring.rx = dragRx;
+        spring.scale = dragScale;
+        spring.vy = 0;
+        spring.vz = 0;
+        spring.vrx = 0;
+        spring.vScale = 0;
 
-      // Cartridge swap impulse spring
-      const aKick = -spring.kickY * 210 - spring.vKickY * 18;
-      spring.vKickY += aKick * dt;
-      spring.kickY += spring.vKickY * dt;
+        cartHero.style.transform = `translate3d(0, ${resistedY.toFixed(2)}px, ${dragZ.toFixed(
+          1
+        )}px) rotateX(${dragRx.toFixed(2)}deg) scale(${dragScale.toFixed(4)})`;
+        cartHero.style.setProperty('--cover-parallax-y', `${(-dragNorm * 14).toFixed(2)}px`);
+        cartHero.style.setProperty('--holo-y', `${(50 + dragNorm * 35).toFixed(1)}%`);
 
-      const aScale = (1 - spring.scale) * 240 - spring.vScale * 19;
-      spring.vScale += aScale * dt;
-      spring.scale += spring.vScale * dt;
+        applyPeekTransforms(dragNorm);
+      } else {
+        // Underdamped snappy spring-overshoot for vertical stack settlement
+        const kPos = 240;
+        const cPos = 18.5;
+        const kRot = 215;
+        const cRot = 16.5;
+        const kScale = 260;
+        const cScale = 19.5;
 
-      const idleRx = Math.sin(now * 0.0011) * 1.15;
-      const idleRy = Math.cos(now * 0.00085) * 1.65;
-      const totalRx = spring.rx + idleRx;
-      const totalRy = spring.ry + spring.kickY + idleRy;
+        const ay = -spring.y * kPos - spring.vy * cPos;
+        spring.vy += ay * dt;
+        spring.y += spring.vy * dt;
 
-      cartHero.style.transform = `perspective(1200px) rotateX(${totalRx.toFixed(
-        2
-      )}deg) rotateY(${totalRy.toFixed(2)}deg) scale(${spring.scale.toFixed(4)})`;
-      cartHero.style.setProperty('--holo-x', `${spring.holoX.toFixed(1)}%`);
-      cartHero.style.setProperty('--holo-y', `${spring.holoY.toFixed(1)}%`);
+        const az = -spring.z * kPos - spring.vz * cPos;
+        spring.vz += az * dt;
+        spring.z += spring.vz * dt;
+
+        const arx = -spring.rx * kRot - spring.vrx * cRot;
+        spring.vrx += arx * dt;
+        spring.rx += spring.vrx * dt;
+
+        const aScale = (1 - spring.scale) * kScale - spring.vScale * cScale;
+        spring.vScale += aScale * dt;
+        spring.scale += spring.vScale * dt;
+
+        // Desktop hover pointer tilt springs
+        const kTilt = 165;
+        const cTilt = 16;
+        spring.vTiltRx += ((spring.targetTiltRx - spring.tiltRx) * kTilt - spring.vTiltRx * cTilt) * dt;
+        spring.vTiltRy += ((spring.targetTiltRy - spring.tiltRy) * kTilt - spring.vTiltRy * cTilt) * dt;
+        spring.tiltRx += spring.vTiltRx * dt;
+        spring.tiltRy += spring.vTiltRy * dt;
+
+        // Subtle organic floating breathe on fine pointers
+        const idleRx = finePointer ? Math.sin(now * 0.0011) * 0.95 : 0;
+        const idleRy = finePointer ? Math.cos(now * 0.00085) * 1.25 : 0;
+
+        const totalRx = spring.rx + spring.tiltRx + idleRx;
+        const totalRy = spring.tiltRy + idleRy;
+        const coverParallaxY = Math.max(-18, Math.min(18, -spring.y * 0.08));
+
+        cartHero.style.transform = `translate3d(0, ${spring.y.toFixed(2)}px, ${spring.z.toFixed(
+          1
+        )}px) rotateX(${totalRx.toFixed(2)}deg) rotateY(${totalRy.toFixed(2)}deg) scale(${spring.scale.toFixed(
+          4
+        )})`;
+        cartHero.style.setProperty('--cover-parallax-y', `${coverParallaxY.toFixed(2)}px`);
+        cartHero.style.setProperty('--holo-x', `${spring.holoX.toFixed(1)}%`);
+        cartHero.style.setProperty('--holo-y', `${spring.holoY.toFixed(1)}%`);
+      }
     }
 
     physRafId = window.requestAnimationFrame(tickPhysics);
@@ -715,49 +936,88 @@ function mountApp(): void {
     physRafId = window.requestAnimationFrame(tickPhysics);
   }
 
+  // Odometer vertical rolling index counter
+  function updateOdometer(nextLabel: string, direction: number, animate: boolean): void {
+    window.clearTimeout(odometerTimer);
+
+    if (!animate || reducedMotion) {
+      odometerViewport.innerHTML = `<span class="counter-current" id="counter-current">${nextLabel}</span>`;
+      return;
+    }
+
+    const currentEl = odometerViewport.querySelector('.counter-current') as HTMLElement | null;
+    const prevText = currentEl ? currentEl.textContent ?? nextLabel : nextLabel;
+
+    odometerViewport.innerHTML = '';
+
+    const outgoing = document.createElement('span');
+    outgoing.className = `counter-digit counter-outgoing ${direction >= 0 ? 'dir-next' : 'dir-prev'}`;
+    outgoing.textContent = prevText;
+
+    const incoming = document.createElement('span');
+    incoming.className = `counter-current counter-incoming ${direction >= 0 ? 'dir-next' : 'dir-prev'}`;
+    incoming.id = 'counter-current';
+    incoming.textContent = nextLabel;
+
+    odometerViewport.appendChild(outgoing);
+    odometerViewport.appendChild(incoming);
+
+    odometerTimer = window.setTimeout(() => {
+      outgoing.remove();
+      incoming.classList.remove('counter-incoming', 'dir-next', 'dir-prev');
+    }, 340);
+  }
+
   function updateCartridgeVisuals(game: GameEntry, immediate: boolean): void {
     cartSerial.textContent = `SLOT ${game.index} // ${game.cartCode}`;
     cartBottomTitle.textContent = game.title;
 
-    // Update neighboring 3D peek cartridges
+    // Update hero cover & RGB chromatic ghost layers
+    cartArtImg.src = game.cover;
+    cartArtImg.alt = `${game.title} gameplay screenshot`;
+    cartArtImg.style.objectPosition = game.artFocus ?? '50% 50%';
+    cartChromaR.src = game.cover;
+    cartChromaB.src = game.cover;
+
+    // Update neighboring 3D vertical peek cartridges (Prev above, Next below)
     const prevGame = GAMES[wrapIndex(activeIndex - 1)];
     const nextGame = GAMES[wrapIndex(activeIndex + 1)];
+
     cartPeekPrevImg.src = prevGame.cover;
     cartPeekPrevImg.alt = `${prevGame.title} cover art`;
+    cartPeekPrevImg.style.objectPosition = prevGame.artFocus ?? '50% 45%';
     cartPeekPrevIdx.textContent = prevGame.index;
+    cartPeekPrevTitle.textContent = prevGame.title;
     cartPeekPrev.style.setProperty('--peek-accent', prevGame.accent);
+    cartPeekPrev.style.setProperty('--peek-accent-rgb', prevGame.accentRgb);
 
     cartPeekNextImg.src = nextGame.cover;
     cartPeekNextImg.alt = `${nextGame.title} cover art`;
+    cartPeekNextImg.style.objectPosition = nextGame.artFocus ?? '50% 45%';
     cartPeekNextIdx.textContent = nextGame.index;
+    cartPeekNextTitle.textContent = nextGame.title;
     cartPeekNext.style.setProperty('--peek-accent', nextGame.accent);
+    cartPeekNext.style.setProperty('--peek-accent-rgb', nextGame.accentRgb);
 
-    if (immediate) {
-      cartArtImgs[0].src = game.cover;
-      cartArtImgs[0].alt = `${game.title} gameplay screenshot`;
-      cartArtSlots[0].classList.add('is-active');
-      cartArtSlots[1].classList.remove('is-active');
-      activeScreenSlot = 0;
-      return;
+    // Preload +2 / -2 covers for instant rapid vertical diving
+    const prev2 = GAMES[wrapIndex(activeIndex - 2)];
+    const next2 = GAMES[wrapIndex(activeIndex + 2)];
+    const imgA = new Image();
+    imgA.src = prev2.cover;
+    const imgB = new Image();
+    imgB.src = next2.cover;
+
+    if (!immediate) {
+      triggerLockInFX();
     }
-
-    const nextSlot = activeScreenSlot === 0 ? 1 : 0;
-    const prevSlot = activeScreenSlot;
-    cartArtImgs[nextSlot].src = game.cover;
-    cartArtImgs[nextSlot].alt = `${game.title} gameplay screenshot`;
-
-    cartArtSlots[nextSlot].classList.remove('is-active');
-    void cartArtSlots[nextSlot].offsetWidth;
-    cartArtSlots[nextSlot].classList.add('is-active');
-    cartArtSlots[prevSlot].classList.remove('is-active');
-    activeScreenSlot = nextSlot;
-
-    cartSweep.classList.remove('is-sweeping');
-    void cartSweep.offsetWidth;
-    cartSweep.classList.add('is-sweeping');
   }
 
-  function applyTheme(game: GameEntry, direction: number, triggerSweep: boolean): void {
+  function applyTheme(
+    game: GameEntry,
+    direction: number,
+    triggerSweep: boolean,
+    velocityBoost = 1.0
+  ): void {
     const docStyle = document.documentElement.style;
     docStyle.setProperty('--accent', game.accent);
     docStyle.setProperty('--accent-rgb', game.accentRgb);
@@ -773,19 +1033,20 @@ function mountApp(): void {
         shaderMood: game.shaderMood,
       },
       direction,
-      triggerSweep
+      triggerSweep,
+      velocityBoost
     );
   }
 
-  function updateHero(game: GameEntry, animate: boolean): void {
-    counterCurrent.textContent = game.index;
+  function updateHero(game: GameEntry, direction: number, animate: boolean): void {
+    updateOdometer(game.index, direction, animate);
     topbarCartCode.textContent = game.cartCode;
     heroGenreText.textContent = game.genre;
     heroCartCode.textContent = game.cartCode;
     heroKicker.textContent = game.kicker;
     specMode.textContent = game.modeTag;
 
-    heroTitle.classList.toggle('is-long-title', game.title.length >= 21);
+    heroTitle.classList.toggle('is-long-title', game.title.length >= 20);
     heroTitle.innerHTML = '';
     heroTitle.appendChild(renderAnimatedTitle(game.title));
     heroTagline.textContent = game.tagline;
@@ -795,14 +1056,11 @@ function mountApp(): void {
     playGameName.textContent = game.title;
     playExtBtn.href = game.liveUrl;
 
-    ledButtons.forEach((btn, idx) => {
-      btn.classList.toggle('is-active', idx === activeIndex);
-      btn.classList.toggle('is-passed', idx < activeIndex);
-    });
-
     vaultCards.forEach((card, idx) => {
       card.classList.toggle('is-active', idx === activeIndex);
     });
+
+    heroContent.style.setProperty('--enter-dir', direction >= 0 ? '1' : '-1');
 
     if (animate) {
       heroContent.classList.remove('is-entering');
@@ -813,22 +1071,19 @@ function mountApp(): void {
     }
   }
 
-  function syncDock(scrollBehavior: ScrollBehavior): void {
-    tiles.forEach((tile, idx) => {
+  function syncRail(): void {
+    railItems.forEach((item, idx) => {
       const selected = idx === activeIndex;
-      tile.classList.toggle('is-active', selected);
-      tile.setAttribute('aria-selected', selected ? 'true' : 'false');
+      item.classList.toggle('is-active', selected);
+      item.classList.toggle('is-passed', idx < activeIndex);
+      item.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
+  }
 
-    const activeTile = tiles[activeIndex];
-    if (activeTile) {
-      const targetLeft =
-        activeTile.offsetLeft - (dockTrack.clientWidth - activeTile.offsetWidth) / 2;
-      dockTrack.scrollTo({
-        left: Math.max(0, targetLeft),
-        behavior: scrollBehavior,
-      });
-    }
+  function dismissScrollCue(): void {
+    if (hasNavigated) return;
+    hasNavigated = true;
+    scrollCue.classList.add('is-dismissed');
   }
 
   function selectGame(
@@ -838,26 +1093,34 @@ function mountApp(): void {
       immediate?: boolean;
       updateHash?: boolean;
       direction?: number;
+      velocityBoost?: number;
+      ejectFrom?: EjectFromState;
     } = {}
   ): void {
+    const prevIndex = activeIndex;
+    const prevGame = GAMES[prevIndex];
     const wrapped = wrapIndex(index);
-    const changed = wrapped !== activeIndex;
-    const dir = options.direction ?? (wrapped >= activeIndex ? 1 : -1);
+    const changed = wrapped !== prevIndex;
+    const dir = options.direction ?? (wrapped >= prevIndex ? 1 : -1);
+    const velocityBoost = options.velocityBoost ?? 1.0;
+
     activeIndex = wrapped;
     const game = GAMES[activeIndex];
+
+    if (changed && !options.immediate) {
+      dismissScrollCue();
+      spawnEjectingCartridge(prevGame, dir, options.ejectFrom);
+      triggerVerticalIncomingSpring(dir, velocityBoost);
+    }
 
     if (options.playSound && changed) {
       audio.playNavigate(dir, activeIndex);
     }
 
-    if (!options.immediate && changed) {
-      triggerCartridgeImpulse(dir);
-    }
-
-    applyTheme(game, dir, !options.immediate && changed);
+    applyTheme(game, dir, !options.immediate && changed, velocityBoost);
     updateCartridgeVisuals(game, Boolean(options.immediate));
-    updateHero(game, !options.immediate);
-    syncDock(options.immediate ? 'auto' : 'smooth');
+    updateHero(game, dir, !options.immediate && changed);
+    syncRail();
 
     if (options.updateHash !== false) {
       const nextHash = `#${game.id}`;
@@ -911,6 +1174,13 @@ function mountApp(): void {
     ensurePhysLoop();
   }
 
+  function reloadPlayMode(): void {
+    if (!isPlaying) return;
+    audio.playNavigate(1, activeIndex);
+    liveStage.launchGame(GAMES[activeIndex]);
+    liveStage.setInteractive(true);
+  }
+
   function toggleSound(): void {
     const enabled = audio.toggle();
     soundToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
@@ -919,20 +1189,20 @@ function mountApp(): void {
     updateEqualizer(performance.now() * 0.001);
   }
 
-  // Pointer reactivity for WebGL light-field and 3D Cartridge tilt
+  // Pointer reactivity for WebGL light-field and 3D Cartridge subtle tilt (desktop fine pointer)
   if (!reducedMotion && finePointer) {
     window.addEventListener(
       'pointermove',
       (e) => {
-        if (isPlaying || isVaultOpen) return;
+        if (isPlaying || isVaultOpen || isDragging) return;
         const normX = e.clientX / Math.max(1, window.innerWidth);
         const normY = 1 - e.clientY / Math.max(1, window.innerHeight);
         ambient.setPointer(normX, normY);
 
         const nx = (normX - 0.5) * 2;
         const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-        spring.targetRy = nx * 8.5;
-        spring.targetRx = -ny * 6.5;
+        spring.targetTiltRy = nx * 7.5;
+        spring.targetTiltRx = -ny * 5.8;
         spring.holoX = normX * 100;
         spring.holoY = (1 - normY) * 100;
       },
@@ -940,8 +1210,8 @@ function mountApp(): void {
     );
 
     window.addEventListener('pointerleave', () => {
-      spring.targetRx = 0;
-      spring.targetRy = 0;
+      spring.targetTiltRx = 0;
+      spring.targetTiltRy = 0;
       spring.holoX = 50;
       spring.holoY = 50;
     });
@@ -952,7 +1222,9 @@ function mountApp(): void {
     e.preventDefault();
     if (isPlaying) exitPlayMode();
     if (isVaultOpen) setVaultOpen(false, false);
-    selectGame(0, { playSound: true, direction: -1 });
+    if (activeIndex !== 0) {
+      selectGame(0, { playSound: true, direction: -1 });
+    }
   });
 
   soundToggle.addEventListener('click', () => toggleSound());
@@ -962,9 +1234,12 @@ function mountApp(): void {
 
   btnPlay.addEventListener('click', () => enterPlayMode());
   btnExitPlay.addEventListener('click', () => exitPlayMode());
+  playReloadBtn.addEventListener('click', () => reloadPlayMode());
 
   cartHero.addEventListener('click', () => {
-    if (!isPlaying && !isVaultOpen) enterPlayMode();
+    if (!isPlaying && !isVaultOpen && !suppressClickAfterDrag) {
+      enterPlayMode();
+    }
   });
   cartHero.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && !isPlaying && !isVaultOpen) {
@@ -985,14 +1260,13 @@ function mountApp(): void {
     selectGame(activeIndex + 1, { playSound: true, direction: 1 });
   };
 
-  dockPrev.addEventListener('click', stepPrev);
-  dockNext.addEventListener('click', stepNext);
+  railPrev.addEventListener('click', stepPrev);
+  railNext.addEventListener('click', stepNext);
   cartPeekPrev.addEventListener('click', stepPrev);
   cartPeekNext.addEventListener('click', stepNext);
-  mobilePrev.addEventListener('click', stepPrev);
-  mobileNext.addEventListener('click', stepNext);
+  scrollCue.addEventListener('click', stepNext);
 
-  // Full keyboard navigation (Arrows, WASD, 1-9, 0, Enter, Esc, Home/End, M, G)
+  // Full Vertical Keyboard Navigation (Up/Down, W/S, J/K, PageUp/PageDown, Home/End, 1-9/0, Enter, Esc, M, G)
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (isPlaying) {
@@ -1047,22 +1321,22 @@ function mountApp(): void {
     }
 
     if (
-      e.key === 'ArrowRight' ||
-      e.key === 'd' ||
-      e.key === 'D' ||
       e.key === 'ArrowDown' ||
       e.key === 's' ||
-      e.key === 'S'
+      e.key === 'S' ||
+      e.key === 'j' ||
+      e.key === 'J' ||
+      e.key === 'PageDown'
     ) {
       e.preventDefault();
       selectGame(activeIndex + 1, { playSound: true, direction: 1 });
     } else if (
-      e.key === 'ArrowLeft' ||
-      e.key === 'a' ||
-      e.key === 'A' ||
       e.key === 'ArrowUp' ||
       e.key === 'w' ||
-      e.key === 'W'
+      e.key === 'W' ||
+      e.key === 'k' ||
+      e.key === 'K' ||
+      e.key === 'PageUp'
     ) {
       e.preventDefault();
       selectGame(activeIndex - 1, { playSound: true, direction: -1 });
@@ -1081,53 +1355,209 @@ function mountApp(): void {
     }
   });
 
-  // Wheel browse on desktop when not playing or inside vault
+  // =========================================================================
+  // SMART DESKTOP VERTICAL WHEEL / TRACKPAD MOMENTUM CONTROLLER
+  // Prevents trackpad inertia from skipping 3 games while keeping rapid flicks crisp!
+  // =========================================================================
+  let wheelAccum = 0;
+  let lastWheelEventAt = 0;
+  let lastWheelTriggerAt = 0;
+  let lastWheelAbsDelta = 0;
+  let wheelTailLocked = false;
+  let wheelLockedDir = 0;
+
   window.addEventListener(
     'wheel',
     (e) => {
       if (isPlaying || isVaultOpen) return;
-      const target = e.target as HTMLElement | null;
-      if (target && target.closest('.dock-track')) return;
+      e.preventDefault();
 
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(delta) < 18) return;
+      // Normalize deltaMode (pixels vs lines vs pages)
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 32;
+      else if (e.deltaMode === 2) dy *= 240;
+
+      // Ignore tiny jitter
+      if (Math.abs(dy) < 1.5) return;
 
       const now = performance.now();
-      if (now - lastWheelAt < 200) return;
-      lastWheelAt = now;
+      const gap = now - lastWheelEventAt;
+      const sinceTrigger = now - lastWheelTriggerAt;
+      const absDelta = Math.abs(dy);
+      const dir = dy > 0 ? 1 : -1;
 
-      const dir = delta > 0 ? 1 : -1;
-      selectGame(activeIndex + dir, { playSound: true, direction: dir });
+      // Reset gesture state if user paused scrolling or reversed direction
+      if (gap > 115 || (wheelLockedDir !== 0 && dir !== wheelLockedDir)) {
+        wheelAccum = 0;
+        wheelTailLocked = false;
+        wheelLockedDir = 0;
+      }
+
+      // If we just fired a step, filter out decaying macOS trackpad inertia tail
+      if (wheelTailLocked) {
+        // Unlock early if a fresh acceleration spike arrives (user actively flicked again!)
+        const isFreshImpulse =
+          sinceTrigger >= 200 && absDelta > lastWheelAbsDelta * 1.42 && absDelta >= 24;
+        // Or if discrete mouse wheel ticks steadily arrive spaced out
+        const isDiscreteWheelTick = sinceTrigger >= 250 && absDelta >= 48;
+
+        if (!isFreshImpulse && !isDiscreteWheelTick) {
+          lastWheelEventAt = now;
+          lastWheelAbsDelta = absDelta;
+          return;
+        }
+        wheelTailLocked = false;
+        wheelAccum = 0;
+      }
+
+      lastWheelEventAt = now;
+      lastWheelAbsDelta = absDelta;
+      wheelAccum += dy;
+
+      // Subtle tactile live nudge during sub-threshold trackpad scroll
+      if (!reducedMotion && !isDragging) {
+        const microNudge = Math.max(-22, Math.min(22, -wheelAccum * 0.45));
+        spring.y += (microNudge - spring.y) * 0.25;
+        spring.rx += (microNudge * 0.14 - spring.rx) * 0.25;
+      }
+
+      if (Math.abs(wheelAccum) >= 34 && sinceTrigger >= 185) {
+        const velocityBoost = Math.min(1.5, Math.max(0.95, absDelta / 70));
+        wheelAccum = 0;
+        lastWheelTriggerAt = now;
+        wheelTailLocked = true;
+        wheelLockedDir = dir;
+
+        selectGame(activeIndex + dir, {
+          playSound: true,
+          direction: dir,
+          velocityBoost,
+        });
+      }
     },
-    { passive: true }
+    { passive: false }
   );
 
-  // Touch swipe across the entire center stage (OLED cartridge + command area)
+  // =========================================================================
+  // MOBILE & TOUCH VERTICAL SWIPE WITH LIVE DRAG-FOLLOW 3D PHYSICS
+  // Swipe UP => Next game (+1), Swipe DOWN => Prev game (-1)
+  // =========================================================================
+  let touchActive = false;
   let touchStartX = 0;
   let touchStartY = 0;
-  const hudStage = document.getElementById('hud-stage') as HTMLElement;
+  let lastTouchY = 0;
+  let lastTouchTime = 0;
+  let suppressClickAfterDrag = false;
+
   hudStage.addEventListener(
     'touchstart',
     (e) => {
       if (isPlaying || isVaultOpen || e.touches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      // Don't hijack touches starting on the slim right rail buttons
+      if (target && target.closest('.vertical-rail')) return;
+
+      touchActive = true;
+      isDragging = false;
+      dragY = 0;
+      dragVelocityY = 0;
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
+      lastTouchY = touchStartY;
+      lastTouchTime = performance.now();
     },
     { passive: true }
   );
+
   hudStage.addEventListener(
-    'touchend',
+    'touchmove',
     (e) => {
-      if (isPlaying || isVaultOpen || e.changedTouches.length !== 1) return;
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-        const dir = dx < 0 ? 1 : -1;
-        selectGame(activeIndex + dir, { playSound: true, direction: dir });
+      if (!touchActive || isPlaying || isVaultOpen || e.touches.length !== 1) return;
+      const curX = e.touches[0].clientX;
+      const curY = e.touches[0].clientY;
+      const dx = curX - touchStartX;
+      const dy = curY - touchStartY;
+
+      if (!isDragging) {
+        // Commit to vertical drag once finger moves >= 9px predominantly vertically
+        if (Math.abs(dy) >= 9 && Math.abs(dy) >= Math.abs(dx) * 0.85) {
+          isDragging = true;
+          cartHero.classList.add('is-dragging');
+          cartPeekPrev.classList.add('is-dragging');
+          cartPeekNext.classList.add('is-dragging');
+        } else if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          // Horizontal gesture — abort vertical drag
+          touchActive = false;
+          return;
+        }
+      }
+
+      if (isDragging) {
+        if (e.cancelable) e.preventDefault();
+        const now = performance.now();
+        const dtMs = Math.max(4, now - lastTouchTime);
+        const instantVel = (curY - lastTouchY) / dtMs;
+        dragVelocityY = dragVelocityY * 0.45 + instantVel * 0.55;
+        lastTouchY = curY;
+        lastTouchTime = now;
+        dragY = dy;
+
+        ambient.setDragImpulse(Math.max(-1, Math.min(1, dy / 190)));
       }
     },
-    { passive: true }
+    { passive: false }
   );
+
+  const finishTouchDrag = (cancelled: boolean) => {
+    if (!touchActive) return;
+    touchActive = false;
+
+    if (!isDragging) return;
+
+    const finalDragY = dragY;
+    const finalVelY = dragVelocityY;
+    const ejectSnapshot: EjectFromState = {
+      y: spring.y,
+      z: spring.z,
+      rx: spring.rx,
+      scale: spring.scale,
+    };
+
+    isDragging = false;
+    dragY = 0;
+    dragVelocityY = 0;
+    cartHero.classList.remove('is-dragging');
+    cartPeekPrev.classList.remove('is-dragging');
+    cartPeekNext.classList.remove('is-dragging');
+    resetPeekTransforms();
+    ambient.setDragImpulse(0);
+
+    suppressClickAfterDrag = true;
+    window.setTimeout(() => {
+      suppressClickAfterDrag = false;
+    }, 120);
+
+    const passedDistance = Math.abs(finalDragY) >= 52;
+    const passedVelocity = Math.abs(finalDragY) >= 18 && Math.abs(finalVelY) >= 0.36;
+
+    if (!cancelled && (passedDistance || passedVelocity)) {
+      // Natural vertical feed: swipe UP (finalDragY < 0) => NEXT (+1), swipe DOWN => PREV (-1)
+      const dir = finalDragY < 0 ? 1 : -1;
+      const velocityBoost = Math.min(1.5, Math.max(0.95, Math.abs(finalVelY) * 1.15));
+      selectGame(activeIndex + dir, {
+        playSound: true,
+        direction: dir,
+        velocityBoost,
+        ejectFrom: ejectSnapshot,
+      });
+    } else if (Math.abs(finalDragY) > 18) {
+      // Snap cleanly back to center
+      audio.playSnapBack();
+    }
+  };
+
+  hudStage.addEventListener('touchend', () => finishTouchDrag(false), { passive: true });
+  hudStage.addEventListener('touchcancel', () => finishTouchDrag(true), { passive: true });
 
   // Hash navigation
   window.addEventListener('hashchange', () => {
@@ -1135,7 +1565,11 @@ function mountApp(): void {
     if (idx !== activeIndex) {
       if (isPlaying) exitPlayMode();
       if (isVaultOpen) setVaultOpen(false, false);
-      selectGame(idx, { playSound: false, updateHash: false });
+      selectGame(idx, {
+        playSound: false,
+        updateHash: false,
+        direction: idx > activeIndex ? 1 : -1,
+      });
     }
   });
 

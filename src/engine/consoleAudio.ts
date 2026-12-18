@@ -117,85 +117,143 @@ export class ConsoleAudio {
   }
 
   public playNavigate(direction: number, slotIndex = 0): void {
-    this.emitPulse(0.85);
+    this.emitPulse(0.92);
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
 
     const now = ctx.currentTime;
-    const noteHz = SLOT_SCALE_HZ[((slotIndex % SLOT_SCALE_HZ.length) + SLOT_SCALE_HZ.length) % SLOT_SCALE_HZ.length];
+    const isNext = direction >= 0;
+    const noteHz =
+      SLOT_SCALE_HZ[
+        ((slotIndex % SLOT_SCALE_HZ.length) + SLOT_SCALE_HZ.length) % SLOT_SCALE_HZ.length
+      ];
 
-    // 1. Tactile cartridge slot low mechanical thump
+    // 1. Mechanical cartridge-rail slide / kinetic air whoosh (directional upward/downward sweep)
+    this.playVerticalWhoosh(ctx, isNext);
+
+    // 2. Eject chassis low-end kinetic thump
     const thump = ctx.createOscillator();
     const thumpGain = ctx.createGain();
     thump.type = 'sine';
-    thump.frequency.setValueAtTime(direction >= 0 ? 158 : 138, now);
-    thump.frequency.exponentialRampToValueAtTime(52, now + 0.07);
+    thump.frequency.setValueAtTime(isNext ? 168 : 132, now);
+    thump.frequency.exponentialRampToValueAtTime(isNext ? 54 : 44, now + 0.075);
     thumpGain.gain.setValueAtTime(0.0001, now);
-    thumpGain.gain.linearRampToValueAtTime(0.11, now + 0.005);
-    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    thumpGain.gain.linearRampToValueAtTime(0.115, now + 0.005);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
     thump.connect(thumpGain);
     thumpGain.connect(ctx.destination);
     thump.start(now);
-    thump.stop(now + 0.09);
+    thump.stop(now + 0.095);
 
-    // 2. Precision hardware relay click (bandpass impulse)
+    // 3. Initial release latch micro-tick
+    const latchSrc = ctx.createBufferSource();
+    latchSrc.buffer = this.getNoiseBuffer(ctx);
+    const latchFilter = ctx.createBiquadFilter();
+    latchFilter.type = 'bandpass';
+    latchFilter.frequency.setValueAtTime(isNext ? 1950 : 1480, now);
+    latchFilter.Q.setValueAtTime(3.6, now);
+    const latchGain = ctx.createGain();
+    latchGain.gain.setValueAtTime(0.0001, now);
+    latchGain.gain.linearRampToValueAtTime(0.048, now + 0.002);
+    latchGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
+    latchSrc.connect(latchFilter);
+    latchFilter.connect(latchGain);
+    latchGain.connect(ctx.destination);
+    latchSrc.start(now);
+    latchSrc.stop(now + 0.024);
+
+    // 4. Crisp magnetic lock-in click (arrives ~68ms in as the incoming cartridge slams dead-center!)
+    const lockAt = now + 0.068;
     const clickSrc = ctx.createBufferSource();
     clickSrc.buffer = this.getNoiseBuffer(ctx);
     const clickFilter = ctx.createBiquadFilter();
     clickFilter.type = 'bandpass';
-    clickFilter.frequency.setValueAtTime(direction >= 0 ? 2400 : 1850, now);
-    clickFilter.Q.setValueAtTime(3.2, now);
+    clickFilter.frequency.setValueAtTime(isNext ? 3100 : 2300, lockAt);
+    clickFilter.Q.setValueAtTime(4.8, lockAt);
     const clickGain = ctx.createGain();
-    clickGain.gain.setValueAtTime(0.0001, now);
-    clickGain.gain.linearRampToValueAtTime(0.065, now + 0.002);
-    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+    clickGain.gain.setValueAtTime(0.0001, lockAt);
+    clickGain.gain.linearRampToValueAtTime(0.082, lockAt + 0.002);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, lockAt + 0.026);
     clickSrc.connect(clickFilter);
     clickFilter.connect(clickGain);
     clickGain.connect(ctx.destination);
-    clickSrc.start(now);
-    clickSrc.stop(now + 0.028);
+    clickSrc.start(lockAt);
+    clickSrc.stop(lockAt + 0.03);
 
-    // 3. Musical slot harmonic ping
+    // Subtle metallic lock detent ping
+    const detent = ctx.createOscillator();
+    const detentGain = ctx.createGain();
+    detent.type = 'sine';
+    detent.frequency.setValueAtTime(isNext ? 1680 : 1240, lockAt);
+    detent.frequency.exponentialRampToValueAtTime(isNext ? 980 : 720, lockAt + 0.028);
+    detentGain.gain.setValueAtTime(0.0001, lockAt);
+    detentGain.gain.linearRampToValueAtTime(0.036, lockAt + 0.002);
+    detentGain.gain.exponentialRampToValueAtTime(0.0001, lockAt + 0.032);
+    detent.connect(detentGain);
+    detentGain.connect(ctx.destination);
+    detent.start(lockAt);
+    detent.stop(lockAt + 0.035);
+
+    // 5. Directional musical slot harmonic chime on lock-in
     const ping = ctx.createOscillator();
     const pingGain = ctx.createGain();
     ping.type = 'triangle';
-    ping.frequency.setValueAtTime(noteHz * (direction >= 0 ? 0.96 : 1.04), now + 0.006);
-    ping.frequency.exponentialRampToValueAtTime(noteHz, now + 0.055);
-    pingGain.gain.setValueAtTime(0.0001, now + 0.006);
-    pingGain.gain.linearRampToValueAtTime(0.048, now + 0.014);
-    pingGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    const startNote = isNext ? noteHz * 0.92 : noteHz * 1.09;
+    const targetNote = isNext ? noteHz : noteHz * 0.94;
+    ping.frequency.setValueAtTime(startNote, lockAt - 0.012);
+    ping.frequency.exponentialRampToValueAtTime(targetNote, lockAt + 0.042);
+    pingGain.gain.setValueAtTime(0.0001, lockAt - 0.012);
+    pingGain.gain.linearRampToValueAtTime(0.044, lockAt + 0.004);
+    pingGain.gain.exponentialRampToValueAtTime(0.0001, lockAt + 0.145);
     ping.connect(pingGain);
     pingGain.connect(ctx.destination);
-    ping.start(now + 0.006);
-    ping.stop(now + 0.15);
-
-    // 4. Subtle air sweep
-    this.playWhoosh(ctx, direction);
+    ping.start(lockAt - 0.012);
+    ping.stop(lockAt + 0.155);
   }
 
-  private playWhoosh(ctx: AudioContext, direction: number): void {
+  private playVerticalWhoosh(ctx: AudioContext, isNext: boolean): void {
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.setValueAtTime(2.6, now);
-    const startHz = direction >= 0 ? 320 : 1400;
-    const endHz = direction >= 0 ? 1480 : 320;
+    filter.Q.setValueAtTime(2.2, now);
+    const startHz = isNext ? 260 : 1520;
+    const endHz = isNext ? 1720 : 280;
     filter.frequency.setValueAtTime(startHz, now);
-    filter.frequency.exponentialRampToValueAtTime(endHz, now + 0.18);
+    filter.frequency.exponentialRampToValueAtTime(endHz, now + 0.16);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.032, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    gain.gain.linearRampToValueAtTime(0.046, now + 0.028);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.185);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     src.start(now);
-    src.stop(now + 0.21);
+    src.stop(now + 0.195);
+  }
+
+  public playSnapBack(): void {
+    this.emitPulse(0.28);
+    const ctx = this.ctx;
+    if (!this.enabled || !ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(74, now + 0.055);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.07);
   }
 
   public playHover(): void {

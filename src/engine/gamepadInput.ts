@@ -84,12 +84,18 @@ export class GamepadController {
       const pad = pads[i];
       if (!pad) continue;
 
+      const dpadUp = pad.buttons[12]?.pressed ?? false;
+      const dpadDown = pad.buttons[13]?.pressed ?? false;
       const dpadLeft = pad.buttons[14]?.pressed ?? false;
       const dpadRight = pad.buttons[15]?.pressed ?? false;
       const axisX = pad.axes[0] ?? 0;
+      const axisY = pad.axes[1] ?? 0;
 
-      if (dpadLeft || axisX < -0.58) dir = -1;
-      else if (dpadRight || axisX > 0.58) dir = 1;
+      // Primary vertical navigation (D-pad Up/Down & Left Stick Y), with L/R fallback
+      if (dpadUp || axisY < -0.58) dir = -1;
+      else if (dpadDown || axisY > 0.58) dir = 1;
+      else if (dpadLeft || axisX < -0.68) dir = -1;
+      else if (dpadRight || axisX > 0.68) dir = 1;
 
       if (pad.buttons[0]?.pressed) pressedA = true;
       if (pad.buttons[1]?.pressed) pressedB = true;

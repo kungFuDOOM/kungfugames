@@ -32,9 +32,14 @@ uniform vec2 uMouse;
 uniform vec2 uTilt;
 uniform float uTransition;
 uniform float uDirection;
+uniform float uWarpVel;
+uniform float uWarpEnergy;
+uniform float uDragShift;
 uniform float uVisibility;
 uniform float uReducedMotion;
 uniform float uMood;
+uniform float uPrevMood;
+uniform float uMoodMix;
 uniform float uHasCurTex;
 uniform float uHasPrevTex;
 uniform sampler2D uTexCur;
@@ -65,30 +70,74 @@ vec2 coverUv(vec2 uv, float viewAspect, float imgAspect) {
   return clamp(p + 0.5, 0.002, 0.998);
 }
 
-vec3 sampleAtmosphericArt(sampler2D tex, vec2 uv, float spread, float chroma) {
+vec3 sampleAtmosphericArt(sampler2D tex, vec2 uv, float spread, float chroma, float stretchY) {
   vec2 cUv = vec2(uv.x, 1.0 - uv.y);
-  // Smooth radial disk blur so cover art radiates pure ambient color & mood without ghosted text edges
+  // Smooth radial + vertical motion-blur disk so cover art radiates pure ambient mood & kinetic warp
   vec3 acc = vec3(0.0);
   acc += texture2D(tex, clamp(cUv, 0.002, 0.998)).rgb * 0.12;
-  // Inner ring (6 taps)
   float r1 = spread * 0.75;
+  float sy1 = r1 * (1.0 + stretchY * 2.4);
   acc += texture2D(tex, clamp(cUv + vec2(r1, 0.0), 0.002, 0.998)).rgb * 0.08;
   acc += texture2D(tex, clamp(cUv + vec2(-r1, 0.0), 0.002, 0.998)).rgb * 0.08;
-  acc += texture2D(tex, clamp(cUv + vec2(r1 * 0.5, r1 * 0.866), 0.002, 0.998)).rgb * 0.08;
-  acc += texture2D(tex, clamp(cUv + vec2(-r1 * 0.5, r1 * 0.866), 0.002, 0.998)).rgb * 0.08;
-  acc += texture2D(tex, clamp(cUv + vec2(r1 * 0.5, -r1 * 0.866), 0.002, 0.998)).rgb * 0.08;
-  acc += texture2D(tex, clamp(cUv + vec2(-r1 * 0.5, -r1 * 0.866), 0.002, 0.998)).rgb * 0.08;
-  // Outer ring (6 rotated taps + subtle chromatic fringe)
+  acc += texture2D(tex, clamp(cUv + vec2(r1 * 0.5, sy1 * 0.866), 0.002, 0.998)).rgb * 0.08;
+  acc += texture2D(tex, clamp(cUv + vec2(-r1 * 0.5, sy1 * 0.866), 0.002, 0.998)).rgb * 0.08;
+  acc += texture2D(tex, clamp(cUv + vec2(r1 * 0.5, -sy1 * 0.866), 0.002, 0.998)).rgb * 0.08;
+  acc += texture2D(tex, clamp(cUv + vec2(-r1 * 0.5, -sy1 * 0.866), 0.002, 0.998)).rgb * 0.08;
+
   float r2 = spread * 1.65;
-  acc.r += texture2D(tex, clamp(cUv + vec2(r2 * 0.866 + chroma, r2 * 0.5), 0.002, 0.998)).r * 0.066;
-  acc.g += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, r2 * 0.5), 0.002, 0.998)).g * 0.066;
-  acc.b += texture2D(tex, clamp(cUv + vec2(r2 * 0.866 - chroma, r2 * 0.5), 0.002, 0.998)).b * 0.066;
-  acc += texture2D(tex, clamp(cUv + vec2(-r2 * 0.866, r2 * 0.5), 0.002, 0.998)).rgb * 0.066;
-  acc += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, -r2 * 0.5), 0.002, 0.998)).rgb * 0.066;
-  acc += texture2D(tex, clamp(cUv + vec2(-r2 * 0.866, -r2 * 0.5), 0.002, 0.998)).rgb * 0.066;
-  acc += texture2D(tex, clamp(cUv + vec2(0.0, r2), 0.002, 0.998)).rgb * 0.068;
-  acc += texture2D(tex, clamp(cUv + vec2(0.0, -r2), 0.002, 0.998)).rgb * 0.068;
+  float sy2 = r2 * (1.0 + stretchY * 3.0);
+  acc.r += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, sy2 * 0.5 + chroma), 0.002, 0.998)).r * 0.066;
+  acc.g += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, sy2 * 0.5), 0.002, 0.998)).g * 0.066;
+  acc.b += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, sy2 * 0.5 - chroma), 0.002, 0.998)).b * 0.066;
+  acc += texture2D(tex, clamp(cUv + vec2(-r2 * 0.866, sy2 * 0.5), 0.002, 0.998)).rgb * 0.066;
+  acc += texture2D(tex, clamp(cUv + vec2(r2 * 0.866, -sy2 * 0.5), 0.002, 0.998)).rgb * 0.066;
+  acc += texture2D(tex, clamp(cUv + vec2(-r2 * 0.866, -sy2 * 0.5), 0.002, 0.998)).rgb * 0.066;
+  acc.r += texture2D(tex, clamp(cUv + vec2(0.0, sy2 + chroma * 1.3), 0.002, 0.998)).r * 0.068;
+  acc.g += texture2D(tex, clamp(cUv + vec2(0.0, sy2), 0.002, 0.998)).g * 0.068;
+  acc.b += texture2D(tex, clamp(cUv + vec2(0.0, sy2 - chroma * 1.3), 0.002, 0.998)).b * 0.068;
+  acc += texture2D(tex, clamp(cUv + vec2(0.0, -sy2), 0.002, 0.998)).rgb * 0.068;
   return acc;
+}
+
+vec3 evalMoodLayer(float moodId, vec2 uv, vec2 flowUv, float aspect, float t, vec3 c1, vec3 c2) {
+  if (moodId < 0.5) {
+    // 0: arcade-prism (kinetic floodlights & prism diagonal rays)
+    float beam1 = pow(max(0.0, sin((uv.x * 3.6 + uv.y * 1.6 - t * 0.38) * 3.14159)), 6.0);
+    float beam2 = pow(max(0.0, sin((uv.x * 2.3 - uv.y * 2.1 + t * 0.28) * 3.14159)), 8.0);
+    return c1 * beam1 * 0.1 + c2 * beam2 * 0.09;
+  } else if (moodId < 1.5) {
+    // 1: ember-forge (rising warm torchlight noise & flicker)
+    float n1 = noise(flowUv * 4.5 + vec2(0.0, -t * 0.65));
+    float n2 = noise(flowUv * 9.0 + vec2(t * 0.25, -t * 1.1));
+    float ember = smoothstep(0.62, 0.96, n1 * 0.6 + n2 * 0.4) * (1.0 - uv.y * 0.48);
+    return mix(c1, c2, n2) * ember * 0.25;
+  } else if (moodId < 2.5) {
+    // 2: chrono-grid (concentric holographic radar rings + precision sweep)
+    vec2 center = vec2(0.66 + uTilt.x * 0.04, 0.52 + uTilt.y * 0.04);
+    float r = length((uv - center) * vec2(aspect, 1.0));
+    float ring = smoothstep(0.012, 0.0, abs(fract(r * 4.5 - t * 0.18) - 0.5) - 0.465);
+    float ringFade = exp(-r * 1.55);
+    return mix(c1, c2, 0.3) * ring * ringFade * 0.22;
+  } else if (moodId < 3.5) {
+    // 3: neon-vapor (rainy rooftop neon vertical light streaks & anamorphic bloom)
+    float colNoise = noise(vec2(uv.x * 32.0, t * 0.15));
+    float rain = noise(vec2(uv.x * 65.0, uv.y * 4.5 + t * 2.8));
+    float streak = smoothstep(0.76, 0.96, rain) * 0.09;
+    float anamorphic = exp(-abs(uv.y - 0.52) * 14.0) * (0.5 + 0.5 * colNoise);
+    return mix(c1, c2, uv.x) * anamorphic * 0.19 + vec3(0.85, 0.95, 1.0) * streak;
+  } else if (moodId < 4.5) {
+    // 4: abyss-caustic (underwater volumetric shafts + rippling caustic net)
+    float cA = sin(flowUv.x * 7.5 + sin(flowUv.y * 5.0 + t * 0.5) * 1.4 + t * 0.35);
+    float cB = cos(flowUv.y * 6.0 - sin(flowUv.x * 4.5 - t * 0.4) * 1.3);
+    float caustic = pow(max(0.0, cA * cB), 3.0) * smoothstep(0.1, 0.95, uv.y);
+    float shaft = exp(-pow((uv.x - 0.62 - (1.0 - uv.y) * 0.16) * 4.2, 2.0)) * uv.y;
+    return c1 * caustic * 0.19 + mix(c1, vec3(0.8, 0.95, 1.0), 0.4) * shaft * 0.17;
+  } else {
+    // 5: dusk-horizon (warm sunset band & soft atmospheric haze)
+    float band = exp(-abs(uv.y - 0.56) * 4.8);
+    float haze = noise(flowUv * 2.8 + vec2(t * 0.12, 0.0));
+    return mix(c1, c2, uv.x * 0.7 + haze * 0.3) * band * 0.2;
+  }
 }
 
 void main() {
@@ -104,57 +153,69 @@ void main() {
   float tr = clamp(uTransition, 0.0, 1.0);
   float trEase = tr * tr * (3.0 - 2.0 * tr);
   float trPeak = sin(tr * 3.14159265);
+  float warpEnergy = uReducedMotion > 0.5 ? 0.0 : clamp(uWarpEnergy, 0.0, 1.8);
+  float warpVel = uReducedMotion > 0.5 ? 0.0 : uWarpVel;
+
+  // Vertical kinetic wipe position (dir >= 0 = going to next/downward stack -> energy sweeps upward from bottom)
   float sweepPos = uDirection >= 0.0 ? (1.0 - tr) : tr;
 
+  // Subtle vertical lens warp & drag parallax
+  vec2 centered = uv - 0.5;
+  float radialDist = length(centered * vec2(aspect * 0.65, 1.0));
+  vec2 warpUv = uv;
+  warpUv.y += uDragShift * 0.095 + warpVel * 0.036 * (0.35 + radialDist);
+  warpUv.x += centered.x * warpEnergy * 0.035 * (uv.y - 0.5) * uDirection;
+
   // Parallax shifted coordinates for living light-field
-  vec2 drift = vec2(sin(t * 0.19) * 0.012, cos(t * 0.15) * 0.009);
-  vec2 parallaxUv = uv - uTilt * 0.022 + drift;
+  vec2 drift = vec2(sin(t * 0.19) * 0.011, cos(t * 0.15) * 0.009);
+  vec2 parallaxUv = warpUv - uTilt * 0.022 + drift;
   vec2 artUv = coverUv(parallaxUv, aspect, 16.0 / 9.0);
 
-  // Sample real cover art as a silky atmospheric graded light-field
-  float chromaAmt = 0.006 + trPeak * 0.016;
-  float blurSpread = 0.048 + trPeak * 0.016;
+  // Sample real cover art as a silky atmospheric graded light-field with vertical motion blur during warp
+  float chromaAmt = 0.006 + trPeak * 0.02 + warpEnergy * 0.014;
+  float blurSpread = 0.046 + trPeak * 0.018;
+  float stretchY = clamp(abs(warpVel) * 0.45 + abs(uDragShift) * 0.25, 0.0, 1.2);
   vec3 curArt = uHasCurTex > 0.5
-    ? sampleAtmosphericArt(uTexCur, artUv, blurSpread, chromaAmt)
-    : mix(uColor * 0.16, uColor2 * 0.14, uv.x);
+    ? sampleAtmosphericArt(uTexCur, artUv, blurSpread, chromaAmt, stretchY)
+    : mix(uColor * 0.16, uColor2 * 0.14, uv.y);
   vec3 prevArt = uHasPrevTex > 0.5
-    ? sampleAtmosphericArt(uTexPrev, artUv, blurSpread, chromaAmt)
+    ? sampleAtmosphericArt(uTexPrev, artUv, blurSpread, chromaAmt, stretchY)
     : uPrevColor * 0.14;
 
-  // Angled prism crossfade between previous and current cover art
-  float diag = uv.x + (uv.y - 0.5) * 0.28 * uDirection;
-  float wipeMask = smoothstep(sweepPos - 0.18, sweepPos + 0.18, diag);
+  // Vertical angled prism curtain crossfade between previous and current cover art
+  float vertDiag = uv.y + (uv.x - 0.5) * 0.14 * uDirection;
+  float wipeMask = smoothstep(sweepPos - 0.22, sweepPos + 0.22, vertDiag);
   float mixFactor = uDirection >= 0.0 ? (1.0 - wipeMask) : wipeMask;
-  float artBlend = tr > 0.001 ? mix(1.0 - trEase, mixFactor, 0.65) : 1.0;
+  float artBlend = tr > 0.001 ? mix(1.0 - trEase, mixFactor, 0.7) : 1.0;
   vec3 baseArt = mix(prevArt, curArt, clamp(artBlend, 0.0, 1.0));
 
   // Deep obsidian console grading with rich dual-tone color bleed
   float luma = dot(baseArt, vec3(0.299, 0.587, 0.114));
-  vec3 saturatedArt = mix(vec3(luma), baseArt, 1.45);
-  vec3 col = vec3(0.018, 0.022, 0.036) + saturatedArt * 0.26;
+  vec3 saturatedArt = mix(vec3(luma), baseArt, 1.48);
+  vec3 col = vec3(0.016, 0.02, 0.034) + saturatedArt * 0.27;
 
-  // Atmospheric dual-tone studio light sources
-  vec2 lightA = vec2(0.76 + uTilt.x * 0.06, 0.56 + uTilt.y * 0.05);
-  vec2 lightB = vec2(0.14 - uTilt.x * 0.04, 0.22 - uTilt.y * 0.04);
+  // Atmospheric dual-tone studio light sources responding to vertical velocity
+  vec2 lightA = vec2(0.74 + uTilt.x * 0.06, 0.56 + uTilt.y * 0.05 - uDragShift * 0.18 - warpVel * 0.08);
+  vec2 lightB = vec2(0.16 - uTilt.x * 0.04, 0.24 - uTilt.y * 0.04 + uDragShift * 0.14 + warpVel * 0.06);
   vec2 dA = (uv - lightA) * vec2(aspect, 1.0);
   vec2 dB = (uv - lightB) * vec2(aspect, 1.0);
-  float glowA = exp(-dot(dA, dA) * 2.1);
-  float glowB = exp(-dot(dB, dB) * 2.5);
-  col += uColor * glowA * 0.22;
-  col += uColor2 * glowB * 0.17;
+  float glowA = exp(-dot(dA, dA) * 2.0);
+  float glowB = exp(-dot(dB, dB) * 2.4);
+  col += uColor * glowA * (0.22 + warpEnergy * 0.09);
+  col += uColor2 * glowB * (0.17 + warpEnergy * 0.07);
 
-  // Perspective 3D hardware floor grid (Teenage Engineering x Japanese Arcade stage)
-  float horizon = 0.44 + uTilt.y * 0.035;
+  // Perspective 3D hardware floor grid (accelerates vertically with velocity warp!)
+  float horizon = 0.44 + uTilt.y * 0.035 - uDragShift * 0.045;
   if (uv.y < horizon) {
     float depth = max(0.018, horizon - uv.y);
     float perspZ = 0.26 / depth;
     float perspX = (uv.x - 0.5 - uTilt.x * 0.08) * aspect * perspZ;
-    float scrollZ = perspZ + t * 0.42;
+    float scrollZ = perspZ + t * 0.44 + warpVel * 1.45 + uDragShift * 2.2;
 
     float gx = abs(fract(perspX * 0.85 + 0.5) - 0.5);
     float gz = abs(fract(scrollZ * 0.65) - 0.5);
     float lineX = smoothstep(0.038, 0.0, gx);
-    float lineZ = smoothstep(0.044, 0.0, gz);
+    float lineZ = smoothstep(0.044 + warpEnergy * 0.018, 0.0, gz);
     float grid = max(lineX, lineZ);
 
     float fadeHorizon = smoothstep(0.0, 0.16, depth);
@@ -162,52 +223,21 @@ void main() {
     float gridFade = fadeHorizon * (0.28 + 0.72 * fadeBottom) * exp(-perspZ * 0.14);
 
     vec3 gridTint = mix(uColor, uColor2, smoothstep(0.15, 0.85, uv.x));
-    col += gridTint * grid * gridFade * 0.24;
+    col += gridTint * grid * gridFade * (0.24 + warpEnergy * 0.16);
 
     // Horizon glow line
     float hLine = exp(-depth * 34.0);
-    col += mix(uColor, vec3(1.0), 0.35) * hLine * 0.16;
+    col += mix(uColor, vec3(1.0), 0.35) * hLine * (0.16 + warpEnergy * 0.14);
   }
 
-  // Per-game Shader Mood reactive atmosphere
-  vec2 flowUv = vec2(uv.x * aspect, uv.y);
-  if (uMood < 0.5) {
-    // 0: arcade-prism (kinetic court floodlights & prism diagonal rays)
-    float beam1 = pow(max(0.0, sin((uv.x * 3.8 + uv.y * 1.4 - t * 0.35) * 3.14159)), 6.0);
-    float beam2 = pow(max(0.0, sin((uv.x * 2.4 - uv.y * 1.9 + t * 0.25) * 3.14159)), 8.0);
-    col += uColor * beam1 * 0.09 + uColor2 * beam2 * 0.08;
-  } else if (uMood < 1.5) {
-    // 1: ember-forge (rising warm torchlight noise & flicker)
-    float n1 = noise(flowUv * 4.5 + vec2(0.0, -t * 0.65));
-    float n2 = noise(flowUv * 9.0 + vec2(t * 0.25, -t * 1.1));
-    float ember = smoothstep(0.62, 0.96, n1 * 0.6 + n2 * 0.4) * (1.0 - uv.y * 0.5);
-    col += mix(uColor, uColor2, n2) * ember * 0.24;
-  } else if (uMood < 2.5) {
-    // 2: chrono-grid (concentric holographic radar rings + precision sweep)
-    vec2 center = vec2(0.68 + uTilt.x * 0.04, 0.54 + uTilt.y * 0.04);
-    float r = length((uv - center) * vec2(aspect, 1.0));
-    float ring = smoothstep(0.012, 0.0, abs(fract(r * 4.5 - t * 0.18) - 0.5) - 0.465);
-    float ringFade = exp(-r * 1.6);
-    col += mix(uColor, uColor2, 0.3) * ring * ringFade * 0.2;
-  } else if (uMood < 3.5) {
-    // 3: neon-vapor (rainy rooftop neon vertical light streaks & anamorphic bloom)
-    float colNoise = noise(vec2(uv.x * 32.0, t * 0.15));
-    float rain = noise(vec2(uv.x * 65.0, uv.y * 4.5 + t * 2.8));
-    float streak = smoothstep(0.76, 0.96, rain) * 0.08;
-    float anamorphic = exp(-abs(uv.y - 0.52) * 14.0) * (0.5 + 0.5 * colNoise);
-    col += mix(uColor, uColor2, uv.x) * anamorphic * 0.18 + vec3(0.85, 0.95, 1.0) * streak;
-  } else if (uMood < 4.5) {
-    // 4: abyss-caustic (underwater volumetric shafts + rippling caustic net)
-    float c1 = sin(flowUv.x * 7.5 + sin(flowUv.y * 5.0 + t * 0.5) * 1.4 + t * 0.35);
-    float c2 = cos(flowUv.y * 6.0 - sin(flowUv.x * 4.5 - t * 0.4) * 1.3);
-    float caustic = pow(max(0.0, c1 * c2), 3.0) * smoothstep(0.1, 0.95, uv.y);
-    float shaft = exp(-pow((uv.x - 0.62 - (1.0 - uv.y) * 0.16) * 4.2, 2.0)) * uv.y;
-    col += uColor * caustic * 0.18 + mix(uColor, vec3(0.8, 0.95, 1.0), 0.4) * shaft * 0.16;
+  // Smoothly morphed per-game Shader Mood reactive atmosphere
+  vec2 flowUv = vec2(uv.x * aspect, uv.y + uDragShift * 0.15);
+  vec3 curMoodCol = evalMoodLayer(uMood, uv, flowUv, aspect, t, uColor, uColor2);
+  if (uMoodMix < 0.995) {
+    vec3 prevMoodCol = evalMoodLayer(uPrevMood, uv, flowUv, aspect, t, uPrevColor, uColor2);
+    col += mix(prevMoodCol, curMoodCol, smoothstep(0.0, 1.0, uMoodMix));
   } else {
-    // 5: dusk-horizon (warm sunset band & soft atmospheric haze)
-    float band = exp(-abs(uv.y - 0.56) * 4.8);
-    float haze = noise(flowUv * 2.8 + vec2(t * 0.12, 0.0));
-    col += mix(uColor, uColor2, uv.x * 0.7 + haze * 0.3) * band * 0.19;
+    col += curMoodCol;
   }
 
   // Interactive pointer light-field bloom
@@ -215,24 +245,52 @@ void main() {
   float pointerGlow = exp(-dot(pDelta, pDelta) * 5.2);
   col += mix(uColor, vec3(1.0), 0.25) * pointerGlow * 0.12;
 
-  // Chromatic prism light sweep on cartridge switch
-  if (tr > 0.001) {
+  // VERTICAL VELOCITY WARP: Speed-Streak Hyperdrive Burst + Kinetic Prism Curtain
+  if (warpEnergy > 0.005 || tr > 0.001) {
     if (uReducedMotion > 0.5) {
-      col += uColor * trPeak * 0.18;
+      col += uColor * trPeak * 0.16;
     } else {
-      float bandId = floor(uv.y * 36.0);
-      float bandRand = hash(vec2(bandId, floor(uTime * 26.0)));
-      float sliceMask = step(0.72, bandRand) * trPeak;
-      float distToSweep = abs(diag - sweepPos);
+      // 1. High-speed vertical speed-streaks rushing in the exact direction of travel
+      float streakFlow = uv.y * 1.45 - t * 3.4 * uDirection - warpVel * 1.1;
+      float colLane1 = floor(uv.x * 54.0);
+      float colLane2 = floor(uv.x * 108.0);
+      float laneRand1 = hash(vec2(colLane1, 17.3));
+      float laneRand2 = hash(vec2(colLane2, 41.9));
 
-      float coreBeam = exp(-distToSweep * 20.0) * trPeak;
-      float rWave = exp(-abs((diag + 0.024 * trPeak) - sweepPos) * 15.0) * trPeak;
-      float gWave = exp(-abs(diag - sweepPos) * 16.0) * trPeak;
-      float bWave = exp(-abs((diag - 0.024 * trPeak) - sweepPos) * 15.0) * trPeak;
+      float streakNoise1 = noise(vec2(colLane1 * 0.73, streakFlow * (2.6 + laneRand1 * 3.2) + laneRand1 * 19.0));
+      float streakNoise2 = noise(vec2(colLane2 * 1.17, streakFlow * (4.2 + laneRand2 * 4.5) + laneRand2 * 31.0));
 
-      vec3 chroma = vec3(rWave, gWave, bWave) * mix(uPrevColor, uColor, 0.65);
-      col += chroma * 0.58 + mix(uColor, vec3(1.0), 0.55) * coreBeam * 0.42;
-      col += mix(uPrevColor, uColor, bandRand) * sliceMask * 0.16;
+      float s1 = smoothstep(0.74, 0.97, streakNoise1) * step(0.45, laneRand1);
+      float s2 = smoothstep(0.80, 0.98, streakNoise2) * step(0.58, laneRand2);
+
+      // Edge-biased tunnel vignette so streaks frame the cartridge cleanly without washing out text
+      float edgeMask = smoothstep(0.14, 0.85, abs(uv.x - 0.44) * 1.35 + 0.18);
+      vec3 streakColor1 = mix(uColor, vec3(1.0), 0.45);
+      vec3 streakColor2 = mix(uColor2, uColor, laneRand2);
+
+      // RGB chromatic offset on fast streaks
+      float sR = smoothstep(0.76, 0.97, noise(vec2(colLane1 * 0.73, (streakFlow + 0.03 * uDirection) * (2.6 + laneRand1 * 3.2) + laneRand1 * 19.0)));
+      float sB = smoothstep(0.76, 0.97, noise(vec2(colLane1 * 0.73, (streakFlow - 0.03 * uDirection) * (2.6 + laneRand1 * 3.2) + laneRand1 * 19.0)));
+      vec3 chromaStreaks = vec3(sR, s1, sB) * streakColor1 * 0.36 + streakColor2 * s2 * 0.28;
+      col += chromaStreaks * warpEnergy * (0.45 + 0.85 * edgeMask);
+
+      // 2. Vertical chromatic prism shockwave curtain sweeping across Y
+      if (tr > 0.001) {
+        float distToSweep = abs(vertDiag - sweepPos);
+        float coreBeam = exp(-distToSweep * 18.0) * trPeak;
+        float rWave = exp(-abs((vertDiag + 0.028 * trPeak * uDirection) - sweepPos) * 14.0) * trPeak;
+        float gWave = exp(-abs(vertDiag - sweepPos) * 15.0) * trPeak;
+        float bWave = exp(-abs((vertDiag - 0.028 * trPeak * uDirection) - sweepPos) * 14.0) * trPeak;
+
+        vec3 chromaWave = vec3(rWave, gWave, bWave) * mix(uPrevColor, uColor, 0.65);
+        col += chromaWave * 0.56 + mix(uColor, vec3(1.0), 0.55) * coreBeam * 0.42;
+
+        // Kinetic scan-slice flashes
+        float sliceId = floor(uv.x * 28.0);
+        float sliceRand = hash(vec2(sliceId, floor(uTime * 28.0)));
+        float sliceMask = step(0.78, sliceRand) * trPeak * exp(-distToSweep * 7.5);
+        col += mix(uColor2, uColor, sliceRand) * sliceMask * 0.24;
+      }
     }
   }
 
@@ -244,8 +302,9 @@ void main() {
   float vig = clamp(1.0 - dot(vigUv, vigUv) * 0.65, 0.28, 1.0);
   col *= vig;
 
-  // Extra clean left-side contrast gradient for desktop HUD legibility
-  float leftShade = mix(0.68, 1.0, smoothstep(0.0, 0.55, uv.x));
+  // Extra clean left-side contrast gradient on wide desktop for HUD legibility
+  float desktopFactor = smoothstep(0.9, 1.35, aspect);
+  float leftShade = mix(1.0, mix(0.68, 1.0, smoothstep(0.0, 0.55, uv.x)), desktopFactor);
   col *= leftShade;
 
   gl_FragColor = vec4(col, uVisibility);
@@ -260,7 +319,8 @@ export interface StageThemePayload {
 }
 
 export interface AmbientShaderController {
-  setTheme: (payload: StageThemePayload, direction?: number, triggerSweep?: boolean) => void;
+  setTheme: (payload: StageThemePayload, direction?: number, triggerSweep?: boolean, velocityBoost?: number) => void;
+  setDragImpulse: (normDeltaY: number) => void;
   setPlayMode: (playing: boolean) => void;
   setPointer: (normX: number, normY: number) => void;
   destroy: () => void;
@@ -316,9 +376,14 @@ export function createAmbientShader(
     tilt: gl.getUniformLocation(program, 'uTilt'),
     transition: gl.getUniformLocation(program, 'uTransition'),
     direction: gl.getUniformLocation(program, 'uDirection'),
+    warpVel: gl.getUniformLocation(program, 'uWarpVel'),
+    warpEnergy: gl.getUniformLocation(program, 'uWarpEnergy'),
+    dragShift: gl.getUniformLocation(program, 'uDragShift'),
     visibility: gl.getUniformLocation(program, 'uVisibility'),
     reducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
     mood: gl.getUniformLocation(program, 'uMood'),
+    prevMood: gl.getUniformLocation(program, 'uPrevMood'),
+    moodMix: gl.getUniformLocation(program, 'uMoodMix'),
     hasCurTex: gl.getUniformLocation(program, 'uHasCurTex'),
     hasPrevTex: gl.getUniformLocation(program, 'uHasPrevTex'),
     texCur: gl.getUniformLocation(program, 'uTexCur'),
@@ -340,6 +405,8 @@ export function createAmbientShader(
   let targetColor2: [number, number, number] = [...initial.accentSecondaryVec3];
   let prevColor: [number, number, number] = [...initial.accentVec3];
   let currentMood = MOOD_INDEX[initial.shaderMood] ?? 0;
+  let prevMood = currentMood;
+  let moodMix = 1.0;
 
   let mouse: [number, number] = [0.68, 0.52];
   let targetMouse: [number, number] = [0.68, 0.52];
@@ -348,6 +415,10 @@ export function createAmbientShader(
 
   let transition = 0;
   let direction = 1;
+  let warpVel = 0;
+  let warpEnergy = 0;
+  let dragShift = 0;
+  let targetDragShift = 0;
   let visibility = 1;
   let targetVisibility = 1;
   let rafId = 0;
@@ -454,10 +525,14 @@ export function createAmbientShader(
     lastFrame = now;
     elapsed += dt;
 
-    const colorLerp = 1 - Math.exp(-dt * 6.8);
+    const colorLerp = 1 - Math.exp(-dt * 7.5);
     for (let i = 0; i < 3; i++) {
       currentColor[i] += (targetColor[i] - currentColor[i]) * colorLerp;
       currentColor2[i] += (targetColor2[i] - currentColor2[i]) * colorLerp;
+    }
+
+    if (moodMix < 1.0) {
+      moodMix = Math.min(1.0, moodMix + dt * 2.6);
     }
 
     const pointerLerp = 1 - Math.exp(-dt * 5.2);
@@ -466,6 +541,17 @@ export function createAmbientShader(
     tilt[0] += (targetTilt[0] - tilt[0]) * pointerLerp;
     tilt[1] += (targetTilt[1] - tilt[1]) * pointerLerp;
 
+    const dragLerp = 1 - Math.exp(-dt * 16.0);
+    dragShift += (targetDragShift - dragShift) * dragLerp;
+
+    // Exponential decay on vertical velocity warp burst
+    const warpDecay = Math.exp(-dt * 5.6);
+    warpVel *= warpDecay;
+    if (Math.abs(warpVel) < 0.002) warpVel = 0;
+
+    warpEnergy *= Math.exp(-dt * 4.4);
+    if (warpEnergy < 0.002) warpEnergy = 0;
+
     const visLerp = 1 - Math.exp(-dt * 9.0);
     visibility += (targetVisibility - visibility) * visLerp;
     if (Math.abs(targetVisibility - visibility) < 0.004) {
@@ -473,12 +559,12 @@ export function createAmbientShader(
     }
 
     if (transition > 0) {
-      transition = Math.max(0, transition - dt * (reducedMotion ? 2.6 : 1.85));
+      transition = Math.max(0, transition - dt * (reducedMotion ? 3.2 : 2.25));
     }
 
     gl.useProgram(program);
     gl.disable(gl.BLEND);
-    gl.clearColor(0.018, 0.022, 0.036, 1);
+    gl.clearColor(0.016, 0.02, 0.034, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.activeTexture(gl.TEXTURE0);
@@ -498,16 +584,25 @@ export function createAmbientShader(
     gl.uniform2f(uniforms.tilt, tilt[0], tilt[1]);
     gl.uniform1f(uniforms.transition, transition);
     gl.uniform1f(uniforms.direction, direction);
+    gl.uniform1f(uniforms.warpVel, warpVel);
+    gl.uniform1f(uniforms.warpEnergy, warpEnergy);
+    gl.uniform1f(uniforms.dragShift, dragShift);
     gl.uniform1f(uniforms.visibility, visibility);
     gl.uniform1f(uniforms.reducedMotion, reducedMotion ? 1.0 : 0.0);
     gl.uniform1f(uniforms.mood, currentMood);
+    gl.uniform1f(uniforms.prevMood, prevMood);
+    gl.uniform1f(uniforms.moodMix, moodMix);
     gl.uniform1f(uniforms.hasCurTex, curTex ? 1.0 : 0.0);
     gl.uniform1f(uniforms.hasPrevTex, prevTex ? 1.0 : 0.0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     const stillAnimating =
-      visibility > 0.004 || targetVisibility > 0.004 || transition > 0.001;
+      visibility > 0.004 ||
+      targetVisibility > 0.004 ||
+      transition > 0.001 ||
+      warpEnergy > 0.003 ||
+      Math.abs(dragShift) > 0.002;
 
     if (
       stillAnimating &&
@@ -529,11 +624,18 @@ export function createAmbientShader(
 
   return {
     isWebGL: true,
-    setTheme(payload, dir = 1, triggerSweep = true) {
+    setTheme(payload, dir = 1, triggerSweep = true, velocityBoost = 1.0) {
       prevColor = [...currentColor];
       targetColor = [...payload.accentVec3];
       targetColor2 = [...payload.accentSecondaryVec3];
-      currentMood = MOOD_INDEX[payload.shaderMood] ?? 0;
+
+      const nextMood = MOOD_INDEX[payload.shaderMood] ?? 0;
+      if (nextMood !== currentMood) {
+        prevMood = currentMood;
+        currentMood = nextMood;
+        moodMix = triggerSweep ? 0.0 : 1.0;
+      }
+
       direction = dir >= 0 ? 1 : -1;
 
       if (payload.cover !== activeCoverUrl) {
@@ -546,6 +648,17 @@ export function createAmbientShader(
 
       if (triggerSweep) {
         transition = 1.0;
+        const boost = Math.max(0.7, Math.min(1.65, velocityBoost));
+        warpVel = Math.max(-2.6, Math.min(2.6, warpVel * 0.35 + direction * 1.35 * boost));
+        warpEnergy = Math.min(1.75, Math.max(warpEnergy * 0.55, 1.05 * boost));
+      }
+      ensureLoop();
+    },
+    setDragImpulse(normDeltaY) {
+      targetDragShift = Math.max(-1, Math.min(1, normDeltaY));
+      if (Math.abs(normDeltaY) > 0.02) {
+        warpEnergy = Math.max(warpEnergy, Math.min(0.65, Math.abs(normDeltaY) * 0.72));
+        direction = normDeltaY < 0 ? 1 : -1;
       }
       ensureLoop();
     },
@@ -608,6 +721,9 @@ function createCssFallback(
     isWebGL: false,
     setTheme() {
       // Handled by CSS custom properties
+    },
+    setDragImpulse() {
+      // No-op in CSS fallback
     },
     setPlayMode(playing) {
       fallbackHost.classList.toggle('is-hidden', playing);
