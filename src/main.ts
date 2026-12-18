@@ -1,6 +1,5 @@
 import './styles.css';
 import { GAMES, GITHUB_ORG_URL, type GameEntry } from './data/games';
-import { renderTileArtwork } from './artwork/emblems';
 import {
   iconBrandMark,
   iconChevronLeft,
@@ -61,24 +60,39 @@ function mountApp(): void {
   let activeIndex = getInitialIndex();
   let isPlaying = false;
   let lastWheelAt = 0;
+  let activeArtSlot = 0;
 
   const audio = new ConsoleAudio();
 
   root.innerHTML = `
     <div class="console-shell" id="console-shell">
       <div class="stage-layer" id="stage-layer">
+        <div class="stage-backdrop" id="stage-backdrop" aria-hidden="true">
+          <div class="backdrop-slot is-active" id="backdrop-slot-0">
+            <img class="backdrop-img" id="backdrop-img-0" alt="" decoding="async" />
+          </div>
+          <div class="backdrop-slot" id="backdrop-slot-1">
+            <img class="backdrop-img" id="backdrop-img-1" alt="" decoding="async" />
+          </div>
+          <div class="stage-aura" aria-hidden="true"></div>
+          <div class="stage-sweep" id="stage-sweep" aria-hidden="true"></div>
+        </div>
+
         <div class="stage-frames" id="stage-frames"></div>
+
         <div class="stage-loader" id="stage-loader" aria-hidden="true">
           <div class="loader-shimmer"></div>
           <div class="loader-center">
             <div class="loader-ring"></div>
             <div class="loader-meta">
-              <span class="loader-kicker">LOADING LIVE STAGE</span>
+              <span class="loader-kicker">LAUNCHING LIVE STAGE</span>
               <span class="loader-title" id="loader-title"></span>
             </div>
           </div>
         </div>
+
         <div class="stage-vignette" aria-hidden="true"></div>
+        <div class="stage-scanlines" aria-hidden="true"></div>
         <div class="stage-grain" aria-hidden="true"></div>
         <div class="ambient-fallback" id="ambient-fallback" aria-hidden="true"></div>
         <canvas class="ambient-canvas" id="ambient-canvas" aria-hidden="true"></canvas>
@@ -110,6 +124,10 @@ function mountApp(): void {
           </div>
 
           <div class="topbar-actions">
+            <div class="library-pill" aria-label="${GAMES.length} playable games">
+              <span class="library-dot" aria-hidden="true"></span>
+              <span>${GAMES.length} PLAYABLE</span>
+            </div>
             <div class="gamepad-badge" id="gamepad-badge" hidden aria-live="polite">
               ${iconGamepad()}
               <span>CONTROLLER</span>
@@ -146,6 +164,7 @@ function mountApp(): void {
                 <span class="genre-dot" aria-hidden="true"></span>
                 <span id="hero-genre-text"></span>
               </span>
+              <span class="kicker-chip" id="hero-kicker"></span>
             </div>
 
             <h1 class="hero-title" id="hero-title"></h1>
@@ -153,6 +172,7 @@ function mountApp(): void {
 
             <div class="hero-actions">
               <button type="button" class="btn-play" id="btn-play">
+                <span class="btn-play-glow" aria-hidden="true"></span>
                 <span class="btn-play-icon">${iconPlay()}</span>
                 <span>PLAY RIGHT HERE</span>
               </button>
@@ -164,7 +184,7 @@ function mountApp(): void {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <span>OPEN FULLSCREEN</span>
+                <span>OPEN NEW TAB</span>
                 <span class="btn-icon">${iconExternal()}</span>
               </a>
 
@@ -201,213 +221,294 @@ function mountApp(): void {
         </main>
 
         <nav class="dock-section" aria-label="Game library">
-          <button
-            type="button"
-            class="dock-arrow dock-arrow-prev"
-            id="dock-prev"
-            aria-label="Previous game"
-          >
-            ${iconChevronLeft()}
-          </button>
+          <div class="dock-shell">
+            <button
+              type="button"
+              class="dock-arrow dock-arrow-prev"
+              id="dock-prev"
+              aria-label="Previous game"
+            >
+              ${iconChevronLeft()}
+            </button>
 
-          <div class="dock-viewport" id="dock-viewport">
-            <div class="dock-track" id="dock-track" role="listbox" aria-label="Select a game">
-              ${GAMES.map(
-                (game, idx) => `
-                  <button
-                    type="button"
-                    class="dock-tile"
-                    role="option"
-                    aria-selected="${idx === activeIndex ? 'true' : 'false'}"
-                    aria-label="${game.index} ${game.title}, ${game.genre}"
-                    data-index="${idx}"
-                    style="--tile-accent: ${game.accent}; --tile-accent-rgb: ${game.accentRgb};"
-                  >
-                    <span class="tile-inner">
-                      <span class="tile-art">${renderTileArtwork(game)}</span>
-                      <span class="tile-glare" aria-hidden="true"></span>
-                      <span class="tile-scrim" aria-hidden="true"></span>
-                      <span class="tile-index">${game.index}</span>
-                      <span class="tile-meta">
-                        <span class="tile-title">${game.title}</span>
-                      </span>
-                      <span class="tile-bar" aria-hidden="true"></span>
-                    </span>
-                  </button>
-                `
-              ).join('')}
+            <div class="dock-viewport">
+              <div class="dock-track" id="dock-track" role="tablist" aria-label="Games"></div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            class="dock-arrow dock-arrow-next"
-            id="dock-next"
-            aria-label="Next game"
-          >
-            ${iconChevronRight()}
-          </button>
+            <button
+              type="button"
+              class="dock-arrow dock-arrow-next"
+              id="dock-next"
+              aria-label="Next game"
+            >
+              ${iconChevronRight()}
+            </button>
+          </div>
         </nav>
       </div>
 
-      <button
-        type="button"
-        class="play-menu-pill"
-        id="play-menu-pill"
-        title="Return to console menu (or press Esc)"
-        aria-label="Return to KungFuGames console menu"
-        tabindex="-1"
-      >
-        <span class="pill-icon">${iconMenu()}</span>
-        <span class="pill-label">MENU</span>
-      </button>
-
-      <div class="sr-only" id="sr-announcer" aria-live="polite" aria-atomic="true"></div>
+      <div class="play-bar" id="play-bar" aria-hidden="true">
+        <button type="button" class="play-menu-btn" id="btn-exit-play">
+          ${iconMenu()}
+          <span>MENU</span>
+        </button>
+        <div class="play-game-badge">
+          <span class="play-live-dot" aria-hidden="true"></span>
+          <span class="play-game-name" id="play-game-name"></span>
+        </div>
+        <a
+          class="play-ext-btn"
+          id="play-ext-btn"
+          href="${GAMES[0].liveUrl}"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open game in new tab"
+          title="Open in new tab"
+        >
+          ${iconExternal()}
+        </a>
+      </div>
     </div>
   `;
 
   const shell = document.getElementById('console-shell') as HTMLElement;
   const stageFrames = document.getElementById('stage-frames') as HTMLElement;
+  const stageBackdrop = document.getElementById('stage-backdrop') as HTMLElement;
+  const stageSweep = document.getElementById('stage-sweep') as HTMLElement;
+  const backdropSlots = [
+    document.getElementById('backdrop-slot-0') as HTMLElement,
+    document.getElementById('backdrop-slot-1') as HTMLElement,
+  ];
+  const backdropImgs = [
+    document.getElementById('backdrop-img-0') as HTMLImageElement,
+    document.getElementById('backdrop-img-1') as HTMLImageElement,
+  ];
   const stageLoader = document.getElementById('stage-loader') as HTMLElement;
   const loaderTitle = document.getElementById('loader-title') as HTMLElement;
-  const ambientFallback = document.getElementById('ambient-fallback') as HTMLElement;
   const ambientCanvas = document.getElementById('ambient-canvas') as HTMLCanvasElement;
+  const ambientFallback = document.getElementById('ambient-fallback') as HTMLElement;
+
   const brandHome = document.getElementById('brand-home') as HTMLAnchorElement;
-  const gamepadBadge = document.getElementById('gamepad-badge') as HTMLElement;
   const soundToggle = document.getElementById('sound-toggle') as HTMLButtonElement;
   const soundIcon = document.getElementById('sound-icon') as HTMLElement;
   const soundLabel = document.getElementById('sound-label') as HTMLElement;
-  const hudHero = document.getElementById('hud-hero') as HTMLElement;
+  const gamepadBadge = document.getElementById('gamepad-badge') as HTMLElement;
+
   const heroContent = document.getElementById('hero-content') as HTMLElement;
   const counterCurrent = document.getElementById('counter-current') as HTMLElement;
   const heroRailFill = document.getElementById('hero-rail-fill') as HTMLElement;
   const heroGenreText = document.getElementById('hero-genre-text') as HTMLElement;
+  const heroKicker = document.getElementById('hero-kicker') as HTMLElement;
   const heroTitle = document.getElementById('hero-title') as HTMLElement;
   const heroTagline = document.getElementById('hero-tagline') as HTMLElement;
+
   const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
   const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLAnchorElement;
   const btnSource = document.getElementById('btn-source') as HTMLAnchorElement;
-  const dockViewport = document.getElementById('dock-viewport') as HTMLElement;
+
+  const dockTrack = document.getElementById('dock-track') as HTMLElement;
   const dockPrev = document.getElementById('dock-prev') as HTMLButtonElement;
   const dockNext = document.getElementById('dock-next') as HTMLButtonElement;
-  const playMenuPill = document.getElementById('play-menu-pill') as HTMLButtonElement;
-  const srAnnouncer = document.getElementById('sr-announcer') as HTMLElement;
 
-  const tiles = Array.from(dockViewport.querySelectorAll<HTMLButtonElement>('.dock-tile'));
+  const playBar = document.getElementById('play-bar') as HTMLElement;
+  const btnExitPlay = document.getElementById('btn-exit-play') as HTMLButtonElement;
+  const playGameName = document.getElementById('play-game-name') as HTMLElement;
+  const playExtBtn = document.getElementById('play-ext-btn') as HTMLAnchorElement;
 
-  const shader: AmbientShaderController = createAmbientShader(
+  // Unlock WebAudio on first user gesture
+  const unlockAudioOnce = () => {
+    audio.unlock();
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('keydown', unlockAudioOnce);
+  };
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+
+  // Build real cover-art dock tiles
+  const tiles: HTMLButtonElement[] = GAMES.map((game, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dock-tile';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${game.index} ${game.title} (${game.genre})`);
+    btn.dataset.index = String(idx);
+    btn.style.setProperty('--tile-accent', game.accent);
+    btn.style.setProperty('--tile-accent-rgb', game.accentRgb);
+    btn.style.setProperty('--tile-accent-2', game.accentSecondary);
+
+    btn.innerHTML = `
+      <span class="tile-frame">
+        <img
+          class="tile-cover"
+          src="${game.cover}"
+          alt="${game.title} gameplay art"
+          loading="eager"
+          decoding="async"
+          style="object-position: ${game.artFocus ?? '50% 45%'}"
+        />
+        <span class="tile-scrim" aria-hidden="true"></span>
+        <span class="tile-sheen" aria-hidden="true"></span>
+        <span class="tile-index">${game.index}</span>
+        <span class="tile-meta">
+          <span class="tile-genre">${game.genre}</span>
+          <span class="tile-title">${game.title}</span>
+        </span>
+        <span class="tile-active-bar" aria-hidden="true"></span>
+      </span>
+      <span class="tile-glow" aria-hidden="true"></span>
+    `;
+
+    btn.addEventListener('mouseenter', () => {
+      if (!isPlaying && idx !== activeIndex) {
+        audio.playHover();
+      }
+    });
+
+    btn.addEventListener('click', () => {
+      if (isPlaying) return;
+      if (idx === activeIndex) {
+        enterPlayMode();
+      } else {
+        const dir = idx > activeIndex ? 1 : -1;
+        selectGame(idx, { playSound: true, direction: dir });
+      }
+    });
+
+    dockTrack.appendChild(btn);
+    return btn;
+  });
+
+  // Ambient WebGL aurora + sweep shader
+  const ambient: AmbientShaderController = createAmbientShader(
     ambientCanvas,
     ambientFallback,
     GAMES[activeIndex].accentVec3
   );
 
-  const stage = new LiveStageManager(stageFrames, {
+  // Live iframe stage (mounted on demand when pressing PLAY RIGHT HERE)
+  const liveStage = new LiveStageManager(stageFrames, {
     onLoadingChange(loading, game) {
-      shell.classList.toggle('is-loading', loading);
-      stageLoader.classList.toggle('is-visible', loading);
+      if (!isPlaying) {
+        stageLoader.classList.remove('is-loading');
+        return;
+      }
       loaderTitle.textContent = game.title;
+      stageLoader.classList.toggle('is-loading', loading);
     },
   });
 
-  function centerTile(index: number, smooth = true): void {
-    const tile = tiles[index];
-    if (!tile) return;
-    const viewportRect = dockViewport.getBoundingClientRect();
-    const tileRect = tile.getBoundingClientRect();
-    const targetScroll =
-      dockViewport.scrollLeft +
-      (tileRect.left - viewportRect.left) -
-      viewportRect.width / 2 +
-      tileRect.width / 2;
+  function updateBackdropArt(game: GameEntry, immediate: boolean): void {
+    const pos = game.artFocus ?? '50% 45%';
 
-    dockViewport.scrollTo({
-      left: Math.max(0, targetScroll),
-      behavior: smooth ? 'smooth' : 'auto',
-    });
+    if (immediate) {
+      backdropImgs[0].src = game.cover;
+      backdropImgs[0].style.objectPosition = pos;
+      backdropSlots[0].classList.add('is-active');
+      backdropSlots[1].classList.remove('is-active');
+      activeArtSlot = 0;
+      return;
+    }
+
+    const nextSlot = activeArtSlot === 0 ? 1 : 0;
+    const prevSlot = activeArtSlot;
+    const nextImg = backdropImgs[nextSlot];
+
+    nextImg.src = game.cover;
+    nextImg.style.objectPosition = pos;
+
+    backdropSlots[nextSlot].classList.remove('is-active');
+    void backdropSlots[nextSlot].offsetWidth;
+    backdropSlots[nextSlot].classList.add('is-active');
+    backdropSlots[prevSlot].classList.remove('is-active');
+    activeArtSlot = nextSlot;
+
+    stageSweep.classList.remove('is-sweeping');
+    void stageSweep.offsetWidth;
+    stageSweep.classList.add('is-sweeping');
   }
 
-  function applyTheme(game: GameEntry): void {
-    shell.style.setProperty('--accent', game.accent);
-    shell.style.setProperty('--accent-rgb', game.accentRgb);
-    shell.style.setProperty('--accent-ink', game.accentInk);
-    document.documentElement.style.setProperty('--accent', game.accent);
-    document.documentElement.style.setProperty('--accent-rgb', game.accentRgb);
+  function applyTheme(game: GameEntry, direction: number, triggerSweep: boolean): void {
+    const docStyle = document.documentElement.style;
+    docStyle.setProperty('--accent', game.accent);
+    docStyle.setProperty('--accent-rgb', game.accentRgb);
+    docStyle.setProperty('--accent-2', game.accentSecondary);
+    docStyle.setProperty('--accent-2-rgb', game.accentSecondaryRgb);
+    docStyle.setProperty('--accent-ink', game.accentInk);
+    ambient.setAccent(game.accentVec3, direction, triggerSweep);
   }
 
-  function renderHero(game: GameEntry, index: number, animate: boolean): void {
+  function updateHero(game: GameEntry, animate: boolean): void {
     counterCurrent.textContent = game.index;
-    heroRailFill.style.transform = `scaleX(${(index + 1) / GAMES.length})`;
+    const progressPct = ((activeIndex + 1) / GAMES.length) * 100;
+    heroRailFill.style.width = `${progressPct}%`;
     heroGenreText.textContent = game.genre;
-    heroTagline.textContent = game.tagline;
-    btnFullscreen.href = game.liveUrl;
-    btnFullscreen.setAttribute('aria-label', `Open ${game.title} fullscreen in a new tab`);
-    btnSource.href = game.repoUrl;
-    btnSource.setAttribute('aria-label', `View ${game.title} source on GitHub`);
+    heroKicker.textContent = game.kicker;
 
-    heroTitle.replaceChildren(renderAnimatedTitle(game.title));
-    heroTitle.classList.toggle('is-long-title', game.title.length >= 20);
+    heroTitle.innerHTML = '';
+    heroTitle.appendChild(renderAnimatedTitle(game.title));
+    heroTagline.textContent = game.tagline;
+
+    btnFullscreen.href = game.liveUrl;
+    btnSource.href = game.repoUrl;
+    playGameName.textContent = game.title;
+    playExtBtn.href = game.liveUrl;
 
     if (animate) {
-      heroContent.classList.remove('is-switching');
+      heroContent.classList.remove('is-entering');
       void heroContent.offsetWidth;
-      heroContent.classList.add('is-switching');
+      heroContent.classList.add('is-entering');
     } else {
-      heroContent.classList.add('is-switching');
+      heroContent.classList.add('is-entering');
+    }
+  }
+
+  function syncDock(scrollBehavior: ScrollBehavior): void {
+    tiles.forEach((tile, idx) => {
+      const selected = idx === activeIndex;
+      tile.classList.toggle('is-active', selected);
+      tile.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+
+    const activeTile = tiles[activeIndex];
+    if (activeTile) {
+      const targetLeft =
+        activeTile.offsetLeft - (dockTrack.clientWidth - activeTile.offsetWidth) / 2;
+      dockTrack.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: scrollBehavior,
+      });
     }
   }
 
   function selectGame(
-    nextIndex: number,
+    index: number,
     options: {
+      playSound?: boolean;
       immediate?: boolean;
-      silent?: boolean;
+      updateHash?: boolean;
       direction?: number;
-      smoothScroll?: boolean;
     } = {}
   ): void {
-    const wrapped = ((nextIndex % GAMES.length) + GAMES.length) % GAMES.length;
-    const prevIndex = activeIndex;
-    const isInitial = options.immediate === true;
-
-    if (!isInitial && wrapped === prevIndex) {
-      centerTile(wrapped, true);
-      return;
-    }
-
-    const dir =
-      options.direction !== undefined
-        ? options.direction
-        : wrapped > prevIndex
-          ? 1
-          : -1;
-
+    const wrapped = ((index % GAMES.length) + GAMES.length) % GAMES.length;
+    const changed = wrapped !== activeIndex;
+    const dir = options.direction ?? (wrapped >= activeIndex ? 1 : -1);
     activeIndex = wrapped;
     const game = GAMES[activeIndex];
 
-    applyTheme(game);
-    renderHero(game, activeIndex, !isInitial);
-
-    tiles.forEach((tile, idx) => {
-      const active = idx === activeIndex;
-      tile.classList.toggle('is-active', active);
-      tile.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-
-    centerTile(activeIndex, options.smoothScroll ?? !isInitial);
-    shader.setAccent(game.accentVec3, dir, !isInitial);
-    stage.loadGame(game, isInitial);
-
-    if (!isInitial && !options.silent) {
+    if (options.playSound && changed) {
       audio.playNavigate(dir);
     }
 
-    srAnnouncer.textContent = `${game.index} of ${totalCount}: ${game.title}, ${game.genre}`;
+    applyTheme(game, dir, !options.immediate && changed);
+    updateBackdropArt(game, Boolean(options.immediate));
+    updateHero(game, !options.immediate);
+    syncDock(options.immediate ? 'auto' : 'smooth');
 
-    if (window.location.hash !== `#${game.id}`) {
-      try {
-        window.history.replaceState(null, '', `#${game.id}`);
-      } catch {
-        // Ignore history restriction on file:// origins
+    if (options.updateHash !== false) {
+      const nextHash = `#${game.id}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
       }
     }
   }
@@ -415,58 +516,79 @@ function mountApp(): void {
   function enterPlayMode(): void {
     if (isPlaying) return;
     isPlaying = true;
-    audio.unlock();
+    const game = GAMES[activeIndex];
     audio.playLaunch();
+
     shell.classList.add('is-playing');
-    playMenuPill.tabIndex = 0;
-    shader.setPlayMode(true);
-    stage.setInteractive(true);
-    srAnnouncer.textContent = `Playing ${GAMES[activeIndex].title}. Activate the Menu button or press Escape to return.`;
+    playBar.setAttribute('aria-hidden', 'false');
+    ambient.setPlayMode(true);
+
+    liveStage.launchGame(game);
+    liveStage.setInteractive(true);
   }
 
   function exitPlayMode(): void {
     if (!isPlaying) return;
     isPlaying = false;
     audio.playReturn();
+
+    stageLoader.classList.remove('is-loading');
     shell.classList.remove('is-playing');
-    playMenuPill.tabIndex = -1;
-    stage.setInteractive(false);
-    shader.setPlayMode(false);
-    btnPlay.focus({ preventScroll: true });
-    srAnnouncer.textContent = `Returned to KungFuGames console menu. ${GAMES[activeIndex].title} selected.`;
+    playBar.setAttribute('aria-hidden', 'true');
+    liveStage.unload();
+    ambient.setPlayMode(false);
   }
 
-  // Unlock Web Audio on first user interaction anywhere
-  const unlockOnce = () => {
-    audio.unlock();
-    window.removeEventListener('pointerdown', unlockOnce);
-    window.removeEventListener('keydown', unlockOnce);
-  };
-  window.addEventListener('pointerdown', unlockOnce, { passive: true });
-  window.addEventListener('keydown', unlockOnce);
+  // Subtle pointer parallax + WebGL pointer reactive bloom on desktop
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+    let targetX = 0;
+    let targetY = 0;
+    let curX = 0;
+    let curY = 0;
+    let rafId = 0;
 
-  // Subtle ambient shader pointer parallax
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      if (isPlaying) return;
-      shader.setPointer(
-        e.clientX / Math.max(window.innerWidth, 1),
-        e.clientY / Math.max(window.innerHeight, 1)
-      );
-    },
-    { passive: true }
-  );
+    const tickParallax = () => {
+      curX += (targetX - curX) * 0.08;
+      curY += (targetY - curY) * 0.08;
+      stageBackdrop.style.setProperty('--px', `${curX.toFixed(2)}px`);
+      stageBackdrop.style.setProperty('--py', `${curY.toFixed(2)}px`);
+      if (Math.abs(targetX - curX) > 0.05 || Math.abs(targetY - curY) > 0.05) {
+        rafId = window.requestAnimationFrame(tickParallax);
+      } else {
+        rafId = 0;
+      }
+    };
 
-  // Brand home link selects first game without scrolling
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (isPlaying) return;
+        const normX = e.clientX / window.innerWidth;
+        const normY = 1 - e.clientY / window.innerHeight;
+        ambient.setPointer(normX, normY);
+
+        const nx = (normX - 0.5) * 2;
+        const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+        targetX = -nx * 12;
+        targetY = -ny * 8;
+        if (!rafId) {
+          rafId = window.requestAnimationFrame(tickParallax);
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  // Event bindings
   brandHome.addEventListener('click', (e) => {
     e.preventDefault();
-    audio.unlock();
-    if (isPlaying) exitPlayMode();
-    selectGame(0, { direction: -1 });
+    if (isPlaying) {
+      exitPlayMode();
+    }
+    selectGame(0, { playSound: true, direction: -1 });
   });
 
-  // Sound toggle
   soundToggle.addEventListener('click', () => {
     const enabled = audio.toggle();
     soundToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
@@ -474,187 +596,139 @@ function mountApp(): void {
     soundLabel.textContent = enabled ? 'SOUND ON' : 'SOUND OFF';
   });
 
-  // Primary Play and Menu return
-  btnPlay.addEventListener('click', enterPlayMode);
-  playMenuPill.addEventListener('click', exitPlayMode);
+  btnPlay.addEventListener('click', () => enterPlayMode());
+  btnExitPlay.addEventListener('click', () => exitPlayMode());
 
-  // Dock chevron controls
   dockPrev.addEventListener('click', () => {
-    audio.unlock();
-    selectGame(activeIndex - 1, { direction: -1 });
+    if (isPlaying) return;
+    selectGame(activeIndex - 1, { playSound: true, direction: -1 });
   });
+
   dockNext.addEventListener('click', () => {
-    audio.unlock();
-    selectGame(activeIndex + 1, { direction: 1 });
+    if (isPlaying) return;
+    selectGame(activeIndex + 1, { playSound: true, direction: 1 });
   });
 
-  // Dock tiles: click + 3D perspective tilt + glare tracking
-  const canHoverTilt = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  // Keyboard navigation
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (isPlaying) {
+        e.preventDefault();
+        exitPlayMode();
+      }
+      return;
+    }
 
-  tiles.forEach((tile, idx) => {
-    const inner = tile.querySelector<HTMLElement>('.tile-inner');
+    if (isPlaying) return;
 
-    tile.addEventListener('click', () => {
-      audio.unlock();
-      const dir = idx >= activeIndex ? 1 : -1;
-      selectGame(idx, { direction: dir });
-    });
+    const target = e.target as HTMLElement | null;
+    const isTyping =
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+    if (isTyping) return;
 
-    if (canHoverTilt && inner) {
-      tile.addEventListener('pointerenter', () => {
-        if (!isPlaying && idx !== activeIndex) {
-          audio.playHover();
-        }
-      });
-
-      tile.addEventListener('pointermove', (e) => {
-        const rect = tile.getBoundingClientRect();
-        const px = (e.clientX - rect.left) / Math.max(rect.width, 1);
-        const py = (e.clientY - rect.top) / Math.max(rect.height, 1);
-        const tiltY = (px - 0.5) * 16;
-        const tiltX = (0.5 - py) * 14;
-        inner.style.setProperty('--tilt-x', `${tiltX.toFixed(2)}deg`);
-        inner.style.setProperty('--tilt-y', `${tiltY.toFixed(2)}deg`);
-        inner.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-        inner.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-      });
-
-      tile.addEventListener('pointerleave', () => {
-        inner.style.setProperty('--tilt-x', '0deg');
-        inner.style.setProperty('--tilt-y', '0deg');
-      });
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+      e.preventDefault();
+      selectGame(activeIndex + 1, { playSound: true, direction: 1 });
+    } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      e.preventDefault();
+      selectGame(activeIndex - 1, { playSound: true, direction: -1 });
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      selectGame(0, { playSound: true, direction: -1 });
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      selectGame(GAMES.length - 1, { playSound: true, direction: 1 });
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (target && (target.tagName === 'A' || target.tagName === 'BUTTON')) {
+        return;
+      }
+      e.preventDefault();
+      enterPlayMode();
     }
   });
 
-  // Debounced mouse wheel navigation over the dock
-  dockViewport.addEventListener(
+  // Horizontal wheel browse on desktop when not playing
+  window.addEventListener(
     'wheel',
     (e) => {
       if (isPlaying) return;
-      const dominant = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(dominant) < 6) return;
-      e.preventDefault();
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('.dock-track')) return;
+
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(delta) < 18) return;
 
       const now = performance.now();
-      if (now - lastWheelAt < 170) return;
+      if (now - lastWheelAt < 210) return;
       lastWheelAt = now;
 
-      audio.unlock();
-      const dir = dominant > 0 ? 1 : -1;
-      selectGame(activeIndex + dir, { direction: dir });
+      const dir = delta > 0 ? 1 : -1;
+      selectGame(activeIndex + dir, { playSound: true, direction: dir });
     },
-    { passive: false }
+    { passive: true }
   );
 
-  // Touch swipe left/right on the hero stage switches games smoothly on mobile
+  // Touch swipe on hero area to flip between games cleanly on mobile
   let touchStartX = 0;
   let touchStartY = 0;
-  let trackingSwipe = false;
-
+  const hudHero = document.getElementById('hud-hero') as HTMLElement;
   hudHero.addEventListener(
     'touchstart',
     (e) => {
       if (isPlaying || e.touches.length !== 1) return;
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
-      trackingSwipe = true;
     },
     { passive: true }
   );
-
   hudHero.addEventListener(
     'touchend',
     (e) => {
-      if (!trackingSwipe || isPlaying) return;
-      trackingSwipe = false;
-      const touch = e.changedTouches[0];
-      if (!touch) return;
-      const dx = touch.clientX - touchStartX;
-      const dy = touch.clientY - touchStartY;
-      if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-        audio.unlock();
+      if (isPlaying || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
         const dir = dx < 0 ? 1 : -1;
-        selectGame(activeIndex + dir, { direction: dir });
+        selectGame(activeIndex + dir, { playSound: true, direction: dir });
       }
     },
     { passive: true }
   );
 
-  // Keyboard navigation
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isPlaying) {
-      e.preventDefault();
-      exitPlayMode();
-      return;
-    }
-
-    if (isPlaying) return;
-
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      audio.unlock();
-      selectGame(activeIndex + 1, { direction: 1 });
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      audio.unlock();
-      selectGame(activeIndex - 1, { direction: -1 });
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      audio.unlock();
-      selectGame(0, { direction: -1 });
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      audio.unlock();
-      selectGame(GAMES.length - 1, { direction: 1 });
-    } else if (e.key === 'Enter') {
-      const target = e.target as HTMLElement | null;
-      const isInteractiveChild =
-        target &&
-        (target.tagName === 'A' ||
-          target === soundToggle ||
-          target === dockPrev ||
-          target === dockNext ||
-          target.classList.contains('dock-tile'));
-      if (!isInteractiveChild) {
-        e.preventDefault();
-        enterPlayMode();
-      }
+  // Hash navigation
+  window.addEventListener('hashchange', () => {
+    const idx = getInitialIndex();
+    if (idx !== activeIndex) {
+      if (isPlaying) exitPlayMode();
+      selectGame(idx, { playSound: false, updateHash: false });
     }
   });
 
-  // Gamepad API support
-  new GamepadController({
+  // Gamepad controller support
+  const gamepad = new GamepadController({
     onNavigate(delta) {
-      if (isPlaying) return;
-      audio.unlock();
-      selectGame(activeIndex + delta, { direction: delta });
+      if (!isPlaying) selectGame(activeIndex + delta, { playSound: true, direction: delta });
     },
     onPlay() {
-      if (!isPlaying) {
-        enterPlayMode();
-      }
+      if (!isPlaying) enterPlayMode();
     },
     onReturn() {
-      if (isPlaying) {
-        exitPlayMode();
-      }
+      if (isPlaying) exitPlayMode();
     },
     onConnectionChange(connected) {
       gamepadBadge.hidden = !connected;
     },
   });
 
-  // Re-center active tile on viewport resize
-  window.addEventListener(
-    'resize',
-    () => {
-      centerTile(activeIndex, false);
-    },
-    { passive: true }
-  );
+  // Initial mount
+  selectGame(activeIndex, { immediate: true, playSound: false });
 
-  // Initialize first selected game
-  selectGame(activeIndex, { immediate: true, silent: true, smoothScroll: false });
+  window.addEventListener('beforeunload', () => {
+    gamepad.destroy();
+    liveStage.destroy();
+    ambient.destroy();
+  });
 }
 
 mountApp();

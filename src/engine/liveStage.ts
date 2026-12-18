@@ -13,7 +13,6 @@ export class LiveStageManager {
   private callbacks: LiveStageCallbacks;
   private activeFrame: HTMLIFrameElement | null = null;
   private activeGameId: string | null = null;
-  private swapTimer = 0;
   private safetyTimer = 0;
   private loadToken = 0;
   private interactive = false;
@@ -23,62 +22,52 @@ export class LiveStageManager {
     this.callbacks = callbacks;
   }
 
-  public loadGame(game: GameEntry, immediate = false): void {
-    if (this.activeGameId === game.id && this.activeFrame) {
-      return;
-    }
-
-    window.clearTimeout(this.swapTimer);
+  public launchGame(game: GameEntry): void {
     window.clearTimeout(this.safetyTimer);
     this.loadToken += 1;
     const token = this.loadToken;
 
+    this.teardownCurrent();
     this.callbacks.onLoadingChange(true, game);
 
-    const mount = () => {
+    const iframe = document.createElement('iframe');
+    iframe.className = 'stage-iframe';
+    iframe.title = `${game.title} live game stage`;
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    iframe.setAttribute('sandbox', SANDBOX_TOKENS);
+    iframe.setAttribute('allow', ALLOW_POLICY);
+    iframe.allowFullscreen = true;
+    iframe.tabIndex = 0;
+
+    const markReady = () => {
       if (token !== this.loadToken) return;
-      this.teardownCurrent();
-
-      const iframe = document.createElement('iframe');
-      iframe.className = 'stage-iframe';
-      iframe.title = `${game.title} live game stage`;
-      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-      iframe.setAttribute('sandbox', SANDBOX_TOKENS);
-      iframe.setAttribute('allow', ALLOW_POLICY);
-      iframe.allowFullscreen = true;
-      iframe.tabIndex = this.interactive ? 0 : -1;
-
-      const markReady = () => {
-        if (token !== this.loadToken) return;
-        window.clearTimeout(this.safetyTimer);
-        iframe.classList.add('is-ready');
-        this.callbacks.onLoadingChange(false, game);
-        if (this.interactive) {
-          this.focusFrame();
-        }
-      };
-
-      iframe.addEventListener('load', markReady, { once: true });
-      iframe.addEventListener('error', markReady, { once: true });
-
-      // Reveal stage gracefully even if a third-party subresource delays window.onload
-      this.safetyTimer = window.setTimeout(markReady, 5500);
-
-      // Assign src after security and referrer policies are configured
-      iframe.src = game.liveUrl;
-
-      this.host.appendChild(iframe);
-      this.activeFrame = iframe;
-      this.activeGameId = game.id;
+      window.clearTimeout(this.safetyTimer);
+      iframe.classList.add('is-ready');
+      this.callbacks.onLoadingChange(false, game);
+      if (this.interactive) {
+        this.focusFrame();
+      }
     };
 
-    if (immediate) {
-      mount();
-    } else {
-      // Short debounce prevents WebGL context churn when scrubbing quickly through the dock
-      this.swapTimer = window.setTimeout(mount, 130);
-    }
+    iframe.addEventListener('load', markReady, { once: true });
+    iframe.addEventListener('error', markReady, { once: true });
+
+    this.safetyTimer = window.setTimeout(markReady, 5000);
+    iframe.src = game.liveUrl;
+
+    this.host.appendChild(iframe);
+    this.activeFrame = iframe;
+    this.activeGameId = game.id;
+  }
+
+  public unload(): void {
+    window.clearTimeout(this.safetyTimer);
+    this.loadToken += 1;
+    this.interactive = false;
+    this.host.classList.remove('is-interactive');
+    this.teardownCurrent();
+    this.activeGameId = null;
   }
 
   public setInteractive(active: boolean): void {
@@ -103,6 +92,10 @@ export class LiveStageManager {
     }
   }
 
+  public getActiveGameId(): string | null {
+    return this.activeGameId;
+  }
+
   private teardownCurrent(): void {
     if (!this.activeFrame) return;
     const old = this.activeFrame;
@@ -116,8 +109,6 @@ export class LiveStageManager {
   }
 
   public destroy(): void {
-    window.clearTimeout(this.swapTimer);
-    window.clearTimeout(this.safetyTimer);
-    this.teardownCurrent();
+    this.unload();
   }
 }
