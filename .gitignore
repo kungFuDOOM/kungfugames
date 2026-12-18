@@ -1,0 +1,6 @@
+node_modules/
+dist/
+BRIEF.md
+FIX_BRIEF.md
+preview-*.png
+.DS_Store
