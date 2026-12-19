@@ -356,7 +356,7 @@ function mountApp(): void {
               ${iconChevronUp()}
             </button>
 
-            <div class="rail-track" id="rail-track" role="tablist" aria-orientation="vertical" aria-label="All 11 games"></div>
+            <div class="rail-track" id="rail-track" role="tablist" aria-orientation="vertical" aria-label="All ${GAMES.length} games"></div>
 
             <button
               type="button"
@@ -383,7 +383,7 @@ function mountApp(): void {
         </main>
       </div>
 
-      <div class="vault-overlay" id="vault-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="All 11 games vault">
+      <div class="vault-overlay" id="vault-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="All ${GAMES.length} games vault">
         <div class="vault-backdrop" id="vault-backdrop"></div>
         <div class="vault-panel">
           <div class="vault-header">

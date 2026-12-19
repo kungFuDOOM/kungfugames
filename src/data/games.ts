@@ -7,7 +7,6 @@ export type GameId =
   | 'below-the-line'
   | 'harambe-jungle-brawl'
   | 'scaper'
-  | 'title-tbd-honr'
   | 'birds-with-guns'
   | 'neon-breaker';
 
@@ -226,30 +225,8 @@ export const GAMES: readonly GameEntry[] = [
     modeTag: 'OPEN WORLD',
   },
   {
-    id: 'title-tbd-honr',
-    index: '09',
-    title: 'TITLE TBD (Honr)',
-    liveUrl: 'https://kungfudoom.github.io/honr/',
-    repoUrl: 'https://github.com/kungFuDOOM/honr',
-    cover: './assets/games/title-tbd-honr.jpg',
-    genre: 'Melee Dueler',
-    kicker: 'STANCE ARENA',
-    accent: '#f43f5e',
-    accentRgb: '244, 63, 94',
-    accentSecondary: '#f59e0b',
-    accentSecondaryRgb: '245, 158, 11',
-    accentVec3: [244 / 255, 63 / 255, 94 / 255],
-    accentSecondaryVec3: [245 / 255, 158 / 255, 11 / 255],
-    accentInk: '#ffffff',
-    tagline: 'Directional melee duels: lock on, match stances, parry and break guard.',
-    artFocus: '55% 45%',
-    shaderMood: 'dusk-horizon',
-    cartCode: 'KFG-09H',
-    modeTag: '1V1 DUEL',
-  },
-  {
     id: 'birds-with-guns',
-    index: '10',
+    index: '09',
     title: 'Birds with Guns',
     liveUrl: 'https://kungfudoom.github.io/birds-with-guns/',
     repoUrl: 'https://github.com/kungFuDOOM/birds-with-guns',
@@ -266,12 +243,12 @@ export const GAMES: readonly GameEntry[] = [
     tagline: 'Fast top-down shooter: you are the hawk, and the birds brought guns.',
     artFocus: '50% 48%',
     shaderMood: 'ember-forge',
-    cartCode: 'KFG-10G',
+    cartCode: 'KFG-09G',
     modeTag: 'TWIN-STICK',
   },
   {
     id: 'neon-breaker',
-    index: '11',
+    index: '10',
     title: 'NEON BREAKER',
     liveUrl: 'https://kungfudoom.github.io/neon-breaker/',
     repoUrl: 'https://github.com/kungFuDOOM/neon-breaker',
@@ -289,7 +266,7 @@ export const GAMES: readonly GameEntry[] = [
     landscapePreferred: true,
     artFocus: '50% 50%',
     shaderMood: 'neon-vapor',
-    cartCode: 'KFG-11N',
+    cartCode: 'KFG-10N',
     modeTag: '2D ARCADE VERSUS',
   },
 ];

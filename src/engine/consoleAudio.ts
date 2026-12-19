@@ -1,6 +1,6 @@
 const STORAGE_KEY = 'kfg_console_sound';
 
-// Warm Japanese arcade pentatonic scale across the 11 cartridge slots
+// Warm Japanese arcade pentatonic scale across the cartridge slots
 const SLOT_SCALE_HZ = [
   329.63, // 01 E4
   369.99, // 02 F#4
