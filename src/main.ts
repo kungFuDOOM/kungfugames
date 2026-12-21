@@ -56,6 +56,24 @@ function renderAnimatedTitle(title: string): DocumentFragment {
   return frag;
 }
 
+// Static CSS fallback layer for any surface that shows a cover. It is painted
+// in the element's own backing (under the <img>), so even if WebKit drops or
+// re-uploads the <img> texture mid-animation, the art is still on screen.
+function coverBackgroundCss(game: GameEntry): string {
+  return `background-image:url('${game.cover}');background-position:${game.artFocus ?? '50% 50%'}`;
+}
+
+function setCoverBackground(el: HTMLElement, game: GameEntry): void {
+  el.style.backgroundImage = `url('${game.cover}')`;
+  el.style.backgroundPosition = game.artFocus ?? '50% 50%';
+}
+
+// iOS / iPadOS WebKit (incl. iPad reporting as MacIntel with a trackpad)
+function isAppleTouchWebKit(): boolean {
+  const ua = navigator.userAgent;
+  return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 function wrapIndex(idx: number): number {
   return ((idx % GAMES.length) + GAMES.length) % GAMES.length;
 }
@@ -272,7 +290,7 @@ function mountApp(): void {
                 id="cart-peek-prev"
                 aria-label="Previous game"
               >
-                <img class="cart-peek-img" id="cart-peek-prev-img" alt="" decoding="async" />
+                <img class="cart-peek-img" id="cart-peek-prev-img" alt="" decoding="sync" />
                 <span class="cart-peek-scrim" aria-hidden="true"></span>
                 <span class="cart-peek-meta">
                   <span class="cart-peek-arrow">${iconChevronUp()}</span>
@@ -287,7 +305,7 @@ function mountApp(): void {
                 id="cart-peek-next"
                 aria-label="Next game"
               >
-                <img class="cart-peek-img" id="cart-peek-next-img" alt="" decoding="async" />
+                <img class="cart-peek-img" id="cart-peek-next-img" alt="" decoding="sync" />
                 <span class="cart-peek-scrim" aria-hidden="true"></span>
                 <span class="cart-peek-meta">
                   <span class="cart-peek-arrow">${iconChevronDown()}</span>
@@ -302,6 +320,8 @@ function mountApp(): void {
                 <div class="cart-hero" id="cart-hero" role="button" tabindex="0" aria-label="Launch selected game">
                   <div class="cart-rim-flash" id="cart-rim-flash" aria-hidden="true"></div>
                   <span class="cart-energy-ring" id="cart-energy-ring" aria-hidden="true"><span class="cart-energy-ring-spin"></span></span>
+                  <span class="cart-edge-glow" id="cart-edge-glow" aria-hidden="true"></span>
+                  <span class="cart-bezel-sweep" aria-hidden="true"><span class="cart-bezel-sweep-band" id="cart-bezel-sweep-band"></span></span>
 
                   <div class="cart-chassis-top">
                     <div class="cart-grip" aria-hidden="true">
@@ -311,16 +331,18 @@ function mountApp(): void {
                       <span class="cart-led" aria-hidden="true"></span>
                       <span class="cart-serial" id="cart-serial">SLOT 01 // KFG-01A</span>
                     </div>
-                    <span class="cart-badge-hd">LIVE ART</span>
+                    <span class="cart-badge-hd"><span class="cart-live-dot" aria-hidden="true"></span>LIVE ART</span>
                   </div>
 
-                  <div class="cart-screen" id="cart-screen">
-                    <img class="cart-art-img" id="cart-art-img" alt="" decoding="async" />
+                  <div class="cart-screen" id="cart-screen" style="${coverBackgroundCss(GAMES[activeIndex])}">
+                    <div class="cart-art-stack" id="cart-art-stack"></div>
                     <img class="cart-chroma cart-chroma-r" id="cart-chroma-r" alt="" aria-hidden="true" decoding="async" />
                     <img class="cart-chroma cart-chroma-b" id="cart-chroma-b" alt="" aria-hidden="true" decoding="async" />
 
                     <span class="cart-holo" aria-hidden="true"></span>
                     <span class="cart-scanline" aria-hidden="true"></span>
+                    <span class="cart-scanbeam" aria-hidden="true"></span>
+                    <span class="cart-screen-edge" aria-hidden="true"></span>
                     <span class="cart-energy-pulse" id="cart-energy-pulse" aria-hidden="true"></span>
                     <span class="cart-sweep" id="cart-sweep" aria-hidden="true"></span>
 
@@ -357,7 +379,9 @@ function mountApp(): void {
               ${iconChevronUp()}
             </button>
 
-            <div class="rail-track" id="rail-track" role="tablist" aria-orientation="vertical" aria-label="All ${GAMES.length} games"></div>
+            <div class="rail-track" id="rail-track" role="tablist" aria-orientation="vertical" aria-label="All ${GAMES.length} games">
+              <span class="rail-indicator" id="rail-indicator" aria-hidden="true"><span class="rail-indicator-glow" id="rail-indicator-glow"></span></span>
+            </div>
 
             <button
               type="button"
@@ -469,7 +493,10 @@ function mountApp(): void {
   const cartHero = document.getElementById('cart-hero') as HTMLElement;
   const cartSerial = document.getElementById('cart-serial') as HTMLElement;
   const cartBottomTitle = document.getElementById('cart-bottom-title') as HTMLElement;
-  const cartArtImg = document.getElementById('cart-art-img') as HTMLImageElement;
+  const cartScreen = document.getElementById('cart-screen') as HTMLElement;
+  const cartArtStack = document.getElementById('cart-art-stack') as HTMLElement;
+  const cartEdgeGlow = document.getElementById('cart-edge-glow') as HTMLElement;
+  const cartBezelSweepBand = document.getElementById('cart-bezel-sweep-band') as HTMLElement;
   const cartChromaR = document.getElementById('cart-chroma-r') as HTMLImageElement;
   const cartChromaB = document.getElementById('cart-chroma-b') as HTMLImageElement;
   const cartSweep = document.getElementById('cart-sweep') as HTMLElement;
@@ -492,6 +519,8 @@ function mountApp(): void {
   const cartPeekNextTitle = document.getElementById('cart-peek-next-title') as HTMLElement;
 
   const railTrack = document.getElementById('rail-track') as HTMLElement;
+  const railIndicator = document.getElementById('rail-indicator') as HTMLElement;
+  const railIndicatorGlow = document.getElementById('rail-indicator-glow') as HTMLElement;
   const railPrev = document.getElementById('rail-prev') as HTMLButtonElement;
   const railNext = document.getElementById('rail-next') as HTMLButtonElement;
   const scrollCue = document.getElementById('scroll-cue') as HTMLButtonElement;
@@ -514,6 +543,161 @@ function mountApp(): void {
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = window.matchMedia('(pointer: fine)').matches;
+  // Touch / iOS compositing-safe mode. Applied in the same task as the first
+  // render (before first paint) so no layer is ever promoted then demoted by it.
+  // It removes every blend-mode / filter layer over the art, flattens the 3D
+  // stack into plain z-index order and turns on the mobile choreography.
+  const touchFx = !finePointer || isAppleTouchWebKit();
+  shell.classList.toggle('is-touch-fx', touchFx);
+
+  // =========================================================================
+  // COVER ART: eager preload + decode of ALL covers, kept alive for the session
+  // =========================================================================
+  // The hero screen holds one pre-decoded <img> per game. Their src never
+  // changes after startup; a switch only flips which layer is shown, so iOS
+  // never has to re-upload/decode a texture while the cartridge is flying.
+  const coverReady: boolean[] = GAMES.map(() => false);
+  const artLayers: HTMLImageElement[] = GAMES.map((game, idx) => {
+    const img = document.createElement('img');
+    img.className = 'cart-art-img';
+    img.alt = `${game.title} gameplay screenshot`;
+    img.decoding = 'sync';
+    img.draggable = false;
+    img.style.objectPosition = game.artFocus ?? '50% 50%';
+    img.setAttribute('aria-hidden', idx === activeIndex ? 'false' : 'true');
+    if (idx === activeIndex) img.classList.add('is-shown');
+    cartArtStack.appendChild(img);
+    return img;
+  });
+
+  const coverPromises: Promise<void>[] = GAMES.map(() => Promise.resolve());
+  {
+    // Active cover first, then fan outward so neighbours are ready soonest
+    const order: number[] = [activeIndex];
+    for (let d = 1; order.length < GAMES.length; d++) {
+      order.push(wrapIndex(activeIndex + d));
+      if (order.length < GAMES.length) order.push(wrapIndex(activeIndex - d));
+    }
+    const uniqueOrder = Array.from(new Set(order));
+    uniqueOrder.forEach((idx) => {
+      const img = artLayers[idx];
+      img.src = GAMES[idx].cover;
+      const markReady = () => {
+        coverReady[idx] = img.complete && img.naturalWidth > 0;
+      };
+      // decode() keeps the bitmap decoded for this element; the element (and
+      // so the decoded image) stays referenced for the whole session.
+      const decoded: Promise<void> =
+        typeof img.decode === 'function' ? img.decode() : Promise.reject(new Error('no decode'));
+      coverPromises[idx] = decoded.then(markReady).catch(
+        () =>
+          new Promise<void>((resolve) => {
+            if (img.complete) {
+              markReady();
+              resolve();
+              return;
+            }
+            img.addEventListener(
+              'load',
+              () => {
+                markReady();
+                resolve();
+              },
+              { once: true }
+            );
+            img.addEventListener('error', () => resolve(), { once: true });
+          })
+      );
+    });
+  }
+
+  function whenCoverReady(idx: number): Promise<void> {
+    return coverPromises[idx];
+  }
+
+  // JS-driven opacity fade (no CSS transition → no transient layer promotion)
+  function fadeInLayer(el: HTMLElement, durationMs: number, done: () => void): void {
+    if (reducedMotion) {
+      el.style.opacity = '';
+      done();
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      el.style.opacity = String(1 - Math.pow(1 - t, 3));
+      if (t < 1) window.requestAnimationFrame(step);
+      else {
+        el.style.opacity = '';
+        done();
+      }
+    };
+    window.requestAnimationFrame(step);
+  }
+
+  let artVisibleIdx = activeIndex;
+  let artSwapToken = 0;
+
+  function setHeroArt(idx: number): void {
+    const token = ++artSwapToken;
+    // Static fallback under the layers is always the target cover
+    setCoverBackground(cartScreen, GAMES[idx]);
+
+    const commit = () => {
+      artLayers.forEach((layer, i) => {
+        const on = i === idx;
+        layer.classList.toggle('is-shown', on);
+        layer.classList.remove('is-top');
+        layer.style.opacity = '';
+        layer.setAttribute('aria-hidden', on ? 'false' : 'true');
+      });
+      artVisibleIdx = idx;
+    };
+
+    if (idx === artVisibleIdx || coverReady[idx]) {
+      commit();
+      return;
+    }
+
+    // Not decoded yet (only possible in the first moments on a slow network):
+    // keep the current art painted, park the new layer on top at 0 opacity,
+    // and crossfade it in the moment it is decoded. Never a bare screen.
+    artLayers.forEach((layer, i) => {
+      if (i !== artVisibleIdx && i !== idx) {
+        layer.classList.remove('is-shown', 'is-top');
+        layer.style.opacity = '';
+      }
+    });
+    const target = artLayers[idx];
+    target.style.opacity = '0';
+    target.classList.add('is-shown', 'is-top');
+    void whenCoverReady(idx).then(() => {
+      if (token !== artSwapToken) return;
+      fadeInLayer(target, 200, () => {
+        if (token === artSwapToken) commit();
+      });
+    });
+  }
+
+  // Peeks: swap src only once the cover is decoded; the background fallback
+  // under the <img> already shows the target art in the meantime.
+  const peekSwapTokens = new WeakMap<HTMLImageElement, number>();
+  function setPeekArt(peek: HTMLElement, img: HTMLImageElement, game: GameEntry): void {
+    const idx = GAMES.indexOf(game);
+    setCoverBackground(peek, game);
+    img.alt = `${game.title} cover art`;
+    img.style.objectPosition = game.artFocus ?? '50% 45%';
+    const token = (peekSwapTokens.get(img) ?? 0) + 1;
+    peekSwapTokens.set(img, token);
+    if (img.getAttribute('src') === game.cover) return;
+    if (coverReady[idx] || !img.getAttribute('src')) {
+      img.src = game.cover;
+      return;
+    }
+    void whenCoverReady(idx).then(() => {
+      if (peekSwapTokens.get(img) === token) img.src = game.cover;
+    });
+  }
 
   // =========================================================================
   // MOTION HELPERS
@@ -771,6 +955,11 @@ function mountApp(): void {
     vrx: 0,
     scale: 1,
     vScale: 0,
+    // Touch sideways drift (x offset px, roll deg) released from a drag
+    x: 0,
+    vx: 0,
+    rz: 0,
+    vrz: 0,
     // Interactive holographic highlight coords
     holoX: 50,
     holoY: 50,
@@ -789,6 +978,9 @@ function mountApp(): void {
   let isDragging = false;
   let dragY = 0; // signed vertical drag in px (<0 = swiping up toward next, >0 = swiping down toward prev)
   let dragVelocityY = 0; // px / ms
+  let dragX = 0; // signed horizontal finger drift in px (touch tilt only)
+  let dragArmed = false;
+  const SWIPE_COMMIT_PX = 52;
 
   let physRafId = 0;
   let lastPhysTime = performance.now();
@@ -828,6 +1020,12 @@ function mountApp(): void {
     cartPeekNext.style.setProperty('--peek-rx', `${nextRx.toFixed(2)}deg`);
     cartPeekNext.style.setProperty('--peek-scale', nextScale.toFixed(4));
     cartPeekNext.style.setProperty('--peek-opacity', nextOpacity.toFixed(3));
+
+    if (touchFx) {
+      // The pulled neighbour "lights up" as it is dragged into view
+      cartPeekPrev.style.setProperty('--peek-dim', Math.max(0, 0.34 - prevPull * 0.3).toFixed(3));
+      cartPeekNext.style.setProperty('--peek-dim', Math.max(0, 0.34 - nextPull * 0.3).toFixed(3));
+    }
   }
 
   function resetPeekTransforms(): void {
@@ -842,6 +1040,8 @@ function mountApp(): void {
     cartPeekNext.style.removeProperty('--peek-rx');
     cartPeekNext.style.removeProperty('--peek-scale');
     cartPeekNext.style.removeProperty('--peek-opacity');
+    cartPeekPrev.style.removeProperty('--peek-dim');
+    cartPeekNext.style.removeProperty('--peek-dim');
   }
 
   function spawnEjectingCartridge(
@@ -892,13 +1092,13 @@ function mountApp(): void {
         </div>
         <span class="cart-badge-hd">EJECT</span>
       </div>
-      <div class="cart-screen">
-        <img class="cart-art-img" src="${outgoingGame.cover}" alt="" decoding="async" />
+      <div class="cart-screen" style="${coverBackgroundCss(outgoingGame)}">
         <span class="cart-scanline"></span>
       </div>
       <div class="cart-chassis-bottom">
         <span class="cart-bottom-title">${outgoingGame.title}</span>
       </div>
+      <span class="cart-eject-dim"></span>
     `;
 
     cartEjectLayer.appendChild(ghost);
@@ -917,15 +1117,26 @@ function mountApp(): void {
     // Direction > 0 => incoming rockets up from below; Direction < 0 => rockets down from above
     const sign = direction >= 0 ? 1 : -1;
 
-    // Slightly deeper launch point + harder pitch = more mass on arrival
-    spring.y = sign * 205;
-    spring.vy = -sign * 440 * boost;
-    spring.z = -210;
-    spring.vz = 600 * boost;
-    spring.rx = -sign * 31;
+    // Slightly deeper launch point + harder pitch = more mass on arrival.
+    // Touch gets an even deeper launch so the arrival reads on a phone.
+    const depth = touchFx ? 1.2 : 1;
+    spring.y = sign * 205 * depth;
+    spring.vy = -sign * 440 * boost * depth;
+    spring.z = -210 * depth;
+    spring.vz = 600 * boost * depth;
+    spring.rx = -sign * 31 * (touchFx ? 1.15 : 1);
     spring.vrx = sign * 125 * boost;
-    spring.scale = 0.82;
+    spring.scale = touchFx ? 0.78 : 0.82;
     spring.vScale = 1.0 * boost;
+    // The drag's sideways drift left with the ejected cartridge
+    spring.x = 0;
+    spring.vx = 0;
+    spring.rz = 0;
+    spring.vrz = 0;
+    if (touchFx) {
+      spring.tiltRy = 0;
+      spring.vTiltRy = 0;
+    }
 
     ensurePhysLoop();
   }
@@ -975,6 +1186,15 @@ function mountApp(): void {
       duration: 540,
       easing: glide,
     });
+    if (touchFx) {
+      // Fade the whole peek (its own permanent layer) instead of animating the
+      // <img> inside it, which would promote/demote a texture over the art.
+      kick(fromDeep, [{ translate: `0 ${s * 40}%`, opacity: 0 }, { translate: '0 0' }], {
+        duration: 600,
+        easing: glide,
+      });
+      return;
+    }
     kick(fromDeep, [{ translate: `0 ${s * 40}%` }, { translate: '0 0' }], {
       duration: 600,
       easing: glide,
@@ -989,8 +1209,40 @@ function mountApp(): void {
     );
   }
 
+  // Touch lock-in: neon border pulse + light sweep across the whole bezel.
+  // Both targets are permanently composited (will-change in CSS) and use plain
+  // gradients, so nothing over the art changes layer state or blend mode.
+  function triggerTouchLockInFX(): void {
+    kick(
+      cartRimFlash,
+      [
+        { opacity: 0, transform: 'scale(0.992)' },
+        { opacity: 1, transform: 'scale(1.012)', offset: 0.16 },
+        { opacity: 0.35, transform: 'scale(1.026)', offset: 0.46 },
+        { opacity: 0.85, transform: 'scale(1.034)', offset: 0.6 },
+        { opacity: 0, transform: 'scale(1.06)' },
+      ],
+      { duration: 760, delay: 110, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+    kick(
+      cartBezelSweepBand,
+      [
+        { opacity: 0, transform: 'translate3d(-105%, 0, 0)' },
+        { opacity: 1, transform: 'translate3d(-72%, 0, 0)', offset: 0.14 },
+        { opacity: 1, transform: 'translate3d(64%, 0, 0)', offset: 0.8 },
+        { opacity: 0, transform: 'translate3d(105%, 0, 0)' },
+      ],
+      { duration: 640, delay: 150, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' }
+    );
+  }
+
   function triggerLockInFX(): void {
     if (reducedMotion) return;
+
+    if (touchFx) {
+      triggerTouchLockInFX();
+      return;
+    }
 
     // 1. Diagonal holographic specular light-sweep
     cartSweep.classList.remove('is-sweeping');
@@ -1051,10 +1303,18 @@ function mountApp(): void {
         // Live drag-follow 3D physics
         const clampedDrag = Math.max(-220, Math.min(220, dragY));
         const dragNorm = clampedDrag / 180; // roughly -1.2 to +1.2
-        const resistedY = clampedDrag * 0.72;
-        const dragRx = -dragNorm * 22;
-        const dragZ = -Math.abs(dragNorm) * 95;
-        const dragScale = 1 - Math.abs(dragNorm) * 0.085;
+        // Touch: rubber-band resistance so the slab feels heavy under the finger
+        const resistedY = touchFx
+          ? Math.sign(clampedDrag) * 150 * (1 - Math.exp(-Math.abs(clampedDrag) / 150))
+          : clampedDrag * 0.72;
+        const dragRx = -dragNorm * (touchFx ? 24 : 22);
+        const dragZ = -Math.abs(dragNorm) * (touchFx ? 120 : 95);
+        const dragScale = 1 - Math.abs(dragNorm) * (touchFx ? 0.11 : 0.085);
+        // Sideways finger drift adds a little yaw/roll (touch only)
+        const dragXNorm = touchFx ? Math.max(-1, Math.min(1, dragX / 170)) : 0;
+        const dragRy = dragXNorm * 8;
+        const dragRz = -dragXNorm * 2.4 + dragNorm * dragXNorm * 1.2;
+        const dragTx = dragXNorm * 12;
 
         spring.y = resistedY;
         spring.z = dragZ;
@@ -1064,12 +1324,32 @@ function mountApp(): void {
         spring.vz = 0;
         spring.vrx = 0;
         spring.vScale = 0;
+        // Sideways drift hands off to springs so release settles, never snaps
+        spring.x = dragTx;
+        spring.vx = 0;
+        spring.rz = dragRz;
+        spring.vrz = 0;
+        spring.tiltRy = dragRy;
+        spring.vTiltRy = 0;
 
-        cartHero.style.transform = `translate3d(0, ${resistedY.toFixed(2)}px, ${dragZ.toFixed(
+        cartHero.style.transform = `translate3d(${dragTx.toFixed(2)}px, ${resistedY.toFixed(2)}px, ${dragZ.toFixed(
           1
-        )}px) rotateX(${dragRx.toFixed(2)}deg) scale(${dragScale.toFixed(4)})`;
+        )}px) rotateX(${dragRx.toFixed(2)}deg) rotateY(${dragRy.toFixed(2)}deg) rotateZ(${dragRz.toFixed(
+          2
+        )}deg) scale(${dragScale.toFixed(4)})`;
         cartHero.style.setProperty('--cover-parallax-y', `${(-dragNorm * 14).toFixed(2)}px`);
         cartHero.style.setProperty('--holo-y', `${(50 + dragNorm * 35).toFixed(1)}%`);
+
+        if (touchFx) {
+          // Edge glow charges up toward the commit threshold, "armed" past it
+          const progress = Math.min(1, Math.abs(dragY) / SWIPE_COMMIT_PX);
+          cartEdgeGlow.style.setProperty('--drag-p', progress.toFixed(3));
+          const armed = progress >= 1;
+          if (armed !== dragArmed) {
+            dragArmed = armed;
+            cartEdgeGlow.classList.toggle('is-armed', armed);
+          }
+        }
 
         applyPeekTransforms(dragNorm);
       } else {
@@ -1145,11 +1425,24 @@ function mountApp(): void {
         const totalRy = spring.tiltRy + idleRy;
         const coverParallaxY = Math.max(-18, Math.min(18, -spring.y * 0.08));
 
-        cartHero.style.transform = `translate3d(0, ${spring.y.toFixed(2)}px, ${spring.z.toFixed(
-          1
-        )}px) rotateX(${totalRx.toFixed(2)}deg) rotateY(${totalRy.toFixed(2)}deg) scale(${spring.scale.toFixed(
-          4
-        )})`;
+        if (touchFx) {
+          // Released sideways drift + roll settle with the same springy feel
+          spring.vx += (-spring.x * kPos - spring.vx * cPos) * dt;
+          spring.x += spring.vx * dt;
+          spring.vrz += (-spring.rz * kRot - spring.vrz * cRot) * dt;
+          spring.rz += spring.vrz * dt;
+          cartHero.style.transform = `translate3d(${spring.x.toFixed(2)}px, ${spring.y.toFixed(
+            2
+          )}px, ${spring.z.toFixed(1)}px) rotateX(${totalRx.toFixed(2)}deg) rotateY(${totalRy.toFixed(
+            2
+          )}deg) rotateZ(${spring.rz.toFixed(2)}deg) scale(${spring.scale.toFixed(4)})`;
+        } else {
+          cartHero.style.transform = `translate3d(0, ${spring.y.toFixed(2)}px, ${spring.z.toFixed(
+            1
+          )}px) rotateX(${totalRx.toFixed(2)}deg) rotateY(${totalRy.toFixed(2)}deg) scale(${spring.scale.toFixed(
+            4
+          )})`;
+        }
         cartHero.style.setProperty('--cover-parallax-y', `${coverParallaxY.toFixed(2)}px`);
         cartHero.style.setProperty('--holo-x', `${spring.holoX.toFixed(1)}%`);
         cartHero.style.setProperty('--holo-y', `${spring.holoY.toFixed(1)}%`);
@@ -1201,40 +1494,31 @@ function mountApp(): void {
     cartSerial.textContent = `SLOT ${game.index} // ${game.cartCode}`;
     cartBottomTitle.textContent = game.title;
 
-    // Update hero cover & RGB chromatic ghost layers
-    cartArtImg.src = game.cover;
-    cartArtImg.alt = `${game.title} gameplay screenshot`;
-    cartArtImg.style.objectPosition = game.artFocus ?? '50% 50%';
-    cartChromaR.src = game.cover;
-    cartChromaB.src = game.cover;
+    // Hero cover: flip to the pre-decoded layer (no src reassignment)
+    setHeroArt(activeIndex);
+
+    // RGB chromatic ghost layers only exist on the desktop path; on touch they
+    // are display:none and never receive a src.
+    if (!touchFx) {
+      cartChromaR.src = game.cover;
+      cartChromaB.src = game.cover;
+    }
 
     // Update neighboring 3D vertical peek cartridges (Prev above, Next below)
     const prevGame = GAMES[wrapIndex(activeIndex - 1)];
     const nextGame = GAMES[wrapIndex(activeIndex + 1)];
 
-    cartPeekPrevImg.src = prevGame.cover;
-    cartPeekPrevImg.alt = `${prevGame.title} cover art`;
-    cartPeekPrevImg.style.objectPosition = prevGame.artFocus ?? '50% 45%';
+    setPeekArt(cartPeekPrev, cartPeekPrevImg, prevGame);
     cartPeekPrevIdx.textContent = prevGame.index;
     cartPeekPrevTitle.textContent = prevGame.title;
     cartPeekPrev.style.setProperty('--peek-accent', prevGame.accent);
     cartPeekPrev.style.setProperty('--peek-accent-rgb', prevGame.accentRgb);
 
-    cartPeekNextImg.src = nextGame.cover;
-    cartPeekNextImg.alt = `${nextGame.title} cover art`;
-    cartPeekNextImg.style.objectPosition = nextGame.artFocus ?? '50% 45%';
+    setPeekArt(cartPeekNext, cartPeekNextImg, nextGame);
     cartPeekNextIdx.textContent = nextGame.index;
     cartPeekNextTitle.textContent = nextGame.title;
     cartPeekNext.style.setProperty('--peek-accent', nextGame.accent);
     cartPeekNext.style.setProperty('--peek-accent-rgb', nextGame.accentRgb);
-
-    // Preload +2 / -2 covers for instant rapid vertical diving
-    const prev2 = GAMES[wrapIndex(activeIndex - 2)];
-    const next2 = GAMES[wrapIndex(activeIndex + 2)];
-    const imgA = new Image();
-    imgA.src = prev2.cover;
-    const imgB = new Image();
-    imgB.src = next2.cover;
 
     if (!immediate) {
       triggerLockInFX();
@@ -1302,6 +1586,7 @@ function mountApp(): void {
     }
   }
 
+  let railIndicatorPos = -1;
   function syncRail(): void {
     railItems.forEach((item, idx) => {
       const selected = idx === activeIndex;
@@ -1309,6 +1594,30 @@ function mountApp(): void {
       item.classList.toggle('is-passed', idx < activeIndex);
       item.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
+
+    // Mobile edge rail: one glowing indicator that slides (CSS transform
+    // transition) to the active slot, stretching and flaring on the way.
+    const prevPos = railIndicatorPos;
+    railIndicatorPos = activeIndex;
+    railTrack.style.setProperty('--rail-pos', String(activeIndex));
+    if (prevPos >= 0 && prevPos !== activeIndex) {
+      const travel = Math.min(1, Math.abs(activeIndex - prevPos) / 4);
+      kick(
+        railIndicator,
+        [
+          { scale: '1 1' },
+          { scale: `${(0.72 - travel * 0.1).toFixed(2)} ${(1.55 + travel * 0.9).toFixed(2)}`, offset: 0.32 },
+          { scale: '1.22 0.82', offset: 0.68 },
+          { scale: '1 1' },
+        ],
+        { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+      kick(
+        railIndicatorGlow,
+        [{ opacity: 1, scale: '1.9' }, { opacity: 0.45, scale: '1' }],
+        { duration: 700, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+      );
+    }
   }
 
   function dismissScrollCue(): void {
@@ -1524,6 +1833,40 @@ function mountApp(): void {
   attachRipple(btnSource);
   attachRipple(btnExitPlay);
 
+  // Tactile PLAY press: sinks while held (CSS .is-pressing), springs back with
+  // an overshoot pop on release. Uses the independent `scale` property so it
+  // composes with the existing hover/active `transform` rules.
+  if (!reducedMotion) {
+    const releasePlay = (pop: boolean) => {
+      if (!btnPlay.classList.contains('is-pressing')) return;
+      btnPlay.classList.remove('is-pressing');
+      if (pop) {
+        kick(
+          btnPlay,
+          [
+            { scale: '0.94' },
+            { scale: '1.055', offset: 0.42 },
+            { scale: '0.99', offset: 0.74 },
+            { scale: '1' },
+          ],
+          { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
+    };
+    btnPlay.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        runningKicks.get(btnPlay)?.cancel();
+        btnPlay.classList.add('is-pressing');
+      },
+      { passive: true }
+    );
+    btnPlay.addEventListener('pointerup', () => releasePlay(true), { passive: true });
+    btnPlay.addEventListener('pointercancel', () => releasePlay(false), { passive: true });
+    btnPlay.addEventListener('pointerleave', () => releasePlay(false), { passive: true });
+  }
+
   const stepPrev = () => {
     if (isPlaying || isVaultOpen) return;
     selectGame(activeIndex - 1, { playSound: true, direction: -1 });
@@ -1733,6 +2076,7 @@ function mountApp(): void {
       touchActive = true;
       isDragging = false;
       dragY = 0;
+      dragX = 0;
       dragVelocityY = 0;
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
@@ -1775,6 +2119,7 @@ function mountApp(): void {
         lastTouchY = curY;
         lastTouchTime = now;
         dragY = dy;
+        dragX = dx;
 
         ambient.setDragImpulse(Math.max(-1, Math.min(1, dy / 190)));
       }
@@ -1799,7 +2144,15 @@ function mountApp(): void {
 
     isDragging = false;
     dragY = 0;
+    dragX = 0;
     dragVelocityY = 0;
+    if (touchFx) {
+      cartEdgeGlow.style.setProperty('--drag-p', '0');
+      if (dragArmed) {
+        dragArmed = false;
+        cartEdgeGlow.classList.remove('is-armed');
+      }
+    }
     cartHero.classList.remove('is-dragging');
     cartPeekPrev.classList.remove('is-dragging');
     cartPeekNext.classList.remove('is-dragging');
@@ -1811,7 +2164,7 @@ function mountApp(): void {
       suppressClickAfterDrag = false;
     }, 120);
 
-    const passedDistance = Math.abs(finalDragY) >= 52;
+    const passedDistance = Math.abs(finalDragY) >= SWIPE_COMMIT_PX;
     const passedVelocity = Math.abs(finalDragY) >= 18 && Math.abs(finalVelY) >= 0.36;
 
     if (!cancelled && (passedDistance || passedVelocity)) {
@@ -1827,6 +2180,16 @@ function mountApp(): void {
     } else if (Math.abs(finalDragY) > 18) {
       // Snap cleanly back to center
       audio.playSnapBack();
+      if (touchFx) {
+        kick(
+          cartRimFlash,
+          [
+            { opacity: 0.7, transform: 'scale(1.02)' },
+            { opacity: 0, transform: 'scale(1)' },
+          ],
+          { duration: 420, delay: 60, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      }
     }
   };
 
