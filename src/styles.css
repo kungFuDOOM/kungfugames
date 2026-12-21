@@ -1077,17 +1077,25 @@ a:focus-visible,
   }
 }
 
-.btn-play:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.24),
-    0 18px 44px rgba(var(--accent-rgb), 0.58);
-  filter: brightness(1.06);
+@media (hover: hover) {
+  .btn-play:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.24),
+      0 18px 44px rgba(var(--accent-rgb), 0.58);
+    filter: brightness(1.06);
+  }
 }
 
 .btn-play:active {
   transform: translateY(1px) scale(0.965);
+  transition-duration: var(--dur-press);
+}
+
+/* Tactile press (JS adds .is-pressing on pointerdown; release pops via WAAPI) */
+.btn-play.is-pressing {
+  transform: translateY(2px) scale(0.94);
   transition-duration: var(--dur-press);
 }
 
@@ -1328,7 +1336,8 @@ a:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  perspective: 1400px;
+  --stack-perspective: 1400px;
+  perspective: var(--stack-perspective);
   perspective-origin: 50% 50%;
   transform-style: preserve-3d;
 }
@@ -1343,7 +1352,8 @@ a:focus-visible,
   border-radius: 18px;
   overflow: hidden;
   border: 1.5px solid rgba(255, 255, 255, 0.16);
-  background: #080c16;
+  /* Cover fallback (background-image set inline from main.ts) */
+  background: #080c16 50% 45% / cover no-repeat;
   cursor: pointer;
   z-index: 1;
   opacity: var(--peek-opacity, 0.44);
@@ -1351,7 +1361,9 @@ a:focus-visible,
   box-shadow:
     0 24px 54px rgba(0, 0, 0, 0.72),
     0 0 28px rgba(var(--peek-accent-rgb, var(--accent-rgb)), 0.15);
-  transform-style: preserve-3d;
+  /* Flat: children are 2D, so nothing inside is depth-sorted against the
+     peek's own backing (identical look, no WebKit coplanar z-fighting). */
+  transform-style: flat;
   will-change: transform, opacity, filter;
   transition:
     transform 0.38s var(--ease-out-expo),
@@ -1376,18 +1388,22 @@ a:focus-visible,
     rotateX(var(--peek-rx, -34deg)) scale(var(--peek-scale, 0.83));
 }
 
-.cart-peek:hover {
-  opacity: 0.86;
-  filter: saturate(1.12) brightness(0.95);
-  border-color: var(--peek-accent, var(--accent));
-}
+/* Hover only where hover is real: iOS "sticky hover" after a tap would
+   otherwise toggle filter/transform transitions on the peeks mid-swipe. */
+@media (hover: hover) {
+  .cart-peek:hover {
+    opacity: 0.86;
+    filter: saturate(1.12) brightness(0.95);
+    border-color: var(--peek-accent, var(--accent));
+  }
 
-.cart-peek-prev:hover {
-  transform: translate(-50%, -50%) translateY(-70%) translateZ(-140px) rotateX(24deg) scale(0.88);
-}
+  .cart-peek-prev:hover {
+    transform: translate(-50%, -50%) translateY(-70%) translateZ(-140px) rotateX(24deg) scale(0.88);
+  }
 
-.cart-peek-next:hover {
-  transform: translate(-50%, -50%) translateY(70%) translateZ(-140px) rotateX(-24deg) scale(0.88);
+  .cart-peek-next:hover {
+    transform: translate(-50%, -50%) translateY(70%) translateZ(-140px) rotateX(-24deg) scale(0.88);
+  }
 }
 
 .cart-peek-img {
@@ -1479,23 +1495,36 @@ a:focus-visible,
   );
   border: 1.5px solid rgba(var(--eject-accent-rgb), 0.55);
   box-shadow: 0 28px 65px rgba(0, 0, 0, 0.78);
-  transform-style: preserve-3d;
-  will-change: transform, opacity, filter;
+  transform-style: flat;
+  will-change: transform, opacity;
   opacity: 0.96;
-  filter: brightness(1) saturate(1);
   transform: translate3d(0, var(--eject-start-y, 0px), var(--eject-start-z, 0px))
     rotateX(var(--eject-start-rx, 0deg)) scale(var(--eject-start-scale, 1));
   transition:
     transform 0.46s cubic-bezier(0.2, 0.86, 0.34, 1),
-    opacity 0.42s var(--ease-out-quint),
-    filter 0.42s var(--ease-out-quint);
+    opacity 0.42s var(--ease-out-quint);
 }
 
 .cart-eject-card.is-ejecting {
   opacity: 0;
-  filter: brightness(0.38) saturate(0.6);
   transform: translate3d(0, var(--eject-end-y, -245px), var(--eject-end-z, -260px))
     rotateX(var(--eject-end-rx, 40deg)) scale(var(--eject-end-scale, 0.74));
+}
+
+/* Dims the outgoing cartridge as it falls away (replaces a brightness()
+   filter: same look, no filter layer on top of cover art). */
+.cart-eject-dim {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.42s var(--ease-out-quint);
+}
+
+.cart-eject-card.is-ejecting .cart-eject-dim {
+  opacity: 0.62;
 }
 
 .cart-eject-card .cart-led {
@@ -1534,20 +1563,35 @@ a:focus-visible,
     0 0 0 1px rgba(255, 255, 255, 0.08) inset,
     0 0 58px rgba(var(--accent-rgb), 0.26);
   cursor: pointer;
-  transform-style: preserve-3d;
+  /* ROOT-CAUSE FIX: flat, not preserve-3d. With preserve-3d, iOS WebKit
+     (CATransformLayer) depth-sorts the composited cover <img> against the
+     hero's own backing (which paints the dark .cart-screen fill). They are
+     coplanar, so once the slab gets a real 3D transform (drag, arrival
+     spring) the sort can flip and the screen turns into a black box.
+     No child uses a 3D transform, so flattening is visually identical. */
+  transform-style: flat;
   will-change: transform;
   transition:
     border-color var(--dur-base) var(--ease-out-quint),
     box-shadow var(--dur-medium) var(--ease-out-quint);
 }
 
-.cart-hero:hover,
 .cart-hero.is-pressed {
   border-color: var(--accent);
   box-shadow:
     0 36px 88px rgba(0, 0, 0, 0.86),
     0 0 0 1px rgba(255, 255, 255, 0.14) inset,
     0 0 76px rgba(var(--accent-rgb), 0.42);
+}
+
+@media (hover: hover) {
+  .cart-hero:hover {
+    border-color: var(--accent);
+    box-shadow:
+      0 36px 88px rgba(0, 0, 0, 0.86),
+      0 0 0 1px rgba(255, 255, 255, 0.14) inset,
+      0 0 76px rgba(var(--accent-rgb), 0.42);
+  }
 }
 
 /* Pointer-tracked spotlight glare across the whole chassis */
@@ -1753,17 +1797,19 @@ a:focus-visible,
   aspect-ratio: 16 / 9;
   border-radius: 12px;
   overflow: hidden;
-  background: #060810;
+  /* Cover fallback: the current game's art (background-image set inline from
+     main.ts) is always painted here, under the art layers. Never a bare box. */
+  background: #060810 50% 50% / cover no-repeat;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.6);
 }
 
-.cart-art-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 50%;
-  display: block;
+/* One permanently-composited container for all pre-decoded cover layers.
+   Its layer state never changes (no will-change toggling); switching games
+   only flips which child <img> is shown. */
+.cart-art-stack {
+  position: absolute;
+  inset: 0;
   transform: scale(1.06) translateY(var(--cover-parallax-y, 0px));
   will-change: transform;
   /* Hover zoom rides the independent `scale` property so the per-frame
@@ -1771,13 +1817,35 @@ a:focus-visible,
   transition: scale var(--dur-slow) var(--ease-out-expo);
 }
 
-.cart-hero.is-pressed .cart-art-img {
+.cart-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.cart-art-img.is-shown {
+  opacity: 1;
+}
+
+.cart-art-img.is-top {
+  z-index: 1;
+}
+
+.cart-hero.is-pressed .cart-art-stack {
   scale: 1.035;
   transition-duration: var(--dur-base);
 }
 
 @media (hover: hover) {
-  .cart-hero:hover .cart-art-img {
+  .cart-hero:hover .cart-art-stack {
     scale: 1.045;
   }
 }
@@ -1865,8 +1933,10 @@ a:focus-visible,
   transition: opacity 0.3s ease;
 }
 
-.cart-hero:hover .cart-holo {
-  opacity: 0.92;
+@media (hover: hover) {
+  .cart-hero:hover .cart-holo {
+    opacity: 0.92;
+  }
 }
 
 .cart-scanline {
@@ -1961,8 +2031,10 @@ a:focus-visible,
   transition: border-color 0.25s ease;
 }
 
-.cart-hero:hover .cart-corner {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .cart-hero:hover .cart-corner {
+    border-color: var(--accent);
+  }
 }
 
 .cart-corner-tl {
@@ -2032,13 +2104,17 @@ a:focus-visible,
   transition: transform var(--dur-medium) var(--ease-punch);
 }
 
-.cart-hero:hover .cart-launch-pill {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0) scale(1);
-}
+/* Hover-only: on iOS a tap leaves :hover "stuck", which would fade a
+   backdrop-filter pill in over the art mid-swipe. */
+@media (hover: hover) {
+  .cart-hero:hover .cart-launch-pill {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 
-.cart-hero:hover .cart-launch-pill svg {
-  transform: translateX(2px) scale(1.15);
+  .cart-hero:hover .cart-launch-pill svg {
+    transform: translateX(2px) scale(1.15);
+  }
 }
 
 /* Cartridge Bottom Lip with Reactive VU Equalizer */
@@ -2274,8 +2350,9 @@ a:focus-visible,
   color: #05070e;
 }
 
-/* Mobile-only slim edge tick hidden on desktop */
-.rail-tick {
+/* Mobile-only slim edge tick + sliding indicator, hidden on desktop */
+.rail-tick,
+.rail-indicator {
   display: none;
 }
 
@@ -3098,7 +3175,7 @@ a:focus-visible,
   .cart-stack-3d {
     max-width: 100%;
     height: auto;
-    perspective: 1100px;
+    --stack-perspective: 1100px;
   }
 
   /* Crisp vertical 3D peeks above & below hero cartridge on mobile portrait */
@@ -3259,13 +3336,17 @@ a:focus-visible,
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 
+  /* Fixed slot pitch (16px item + 4px gap) so the indicator position is pure
+     arithmetic: no layout reads, no reflow while it slides. */
   .rail-track {
-    gap: 6px;
+    position: relative;
+    gap: 4px;
   }
 
   .rail-item {
     width: 14px;
-    min-height: 12px;
+    height: 16px;
+    min-height: 16px;
   }
 
   .rail-tick {
@@ -3275,30 +3356,61 @@ a:focus-visible,
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.24);
     transition:
-      height 0.28s var(--ease-spring),
-      width 0.24s ease,
-      background 0.24s ease,
-      box-shadow 0.24s ease;
+      opacity 0.2s ease,
+      background 0.24s ease;
   }
 
   .rail-item.is-passed .rail-tick {
     background: rgba(var(--accent-rgb), 0.48);
   }
 
+  /* The sliding indicator replaces the active tick */
   .rail-item.is-active .rail-tick {
-    width: 5px;
-    height: 24px;
-    background: linear-gradient(180deg, var(--rail-accent), var(--rail-accent-2));
-    box-shadow: 0 0 12px rgba(var(--rail-accent-rgb), 0.95);
-    animation: tickPop 0.5s var(--ease-punch) both;
+    opacity: 0;
   }
 
-  @keyframes tickPop {
-    0% {
-      scale: 1.9 0.55;
-    }
+  .rail-indicator {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 0;
+    z-index: 2;
+    width: 5px;
+    height: 26px;
+    margin-left: -2.5px;
+    border-radius: 999px;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    box-shadow:
+      0 0 10px rgba(var(--accent-rgb), 0.95),
+      0 0 22px rgba(var(--accent-rgb), 0.55);
+    transform: translate3d(0, calc(var(--rail-pos, 0) * 20px - 5px), 0);
+    transition: transform 0.52s var(--ease-spring);
+    will-change: transform;
+  }
+
+  .rail-indicator-glow {
+    position: absolute;
+    inset: -7px -6px;
+    border-radius: 999px;
+    background: radial-gradient(
+      closest-side,
+      rgba(var(--accent-rgb), 0.75),
+      rgba(var(--accent-rgb), 0.18) 60%,
+      transparent
+    );
+    opacity: 0.45;
+    will-change: transform, opacity;
+    animation: railGlowBreathe 2.4s var(--ease-in-out) infinite;
+  }
+
+  @keyframes railGlowBreathe {
+    0%,
     100% {
-      scale: 1 1;
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.25);
     }
   }
 
@@ -3471,7 +3583,13 @@ a:focus-visible,
   }
 }
 
-.console-shell.is-intro .cart-hero .cart-art-img {
+/* Boot only: keep the CRT "power-on" reading as dark glass → scan line → art
+   (the static cover fallback would otherwise sit behind the collapsed line). */
+.console-shell.is-intro .cart-hero .cart-screen {
+  background-image: none !important;
+}
+
+.console-shell.is-intro .cart-hero .cart-art-stack {
   animation: crtPowerOn 0.62s var(--ease-out-expo) 380ms both;
 }
 
@@ -3666,5 +3784,423 @@ a:focus-visible,
 
   .cart-hero {
     transform: none !important;
+  }
+}
+
+/* =========================================================
+   PULSING "LIVE ART" DOT (all devices)
+   ========================================================= */
+.cart-badge-hd {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cart-live-dot {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  animation: liveDotPulse 1.3s var(--ease-in-out) infinite;
+}
+
+.cart-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: liveDotPing 1.3s var(--ease-out-quint) infinite;
+}
+
+@keyframes liveDotPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes liveDotPing {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* Touch-only cartridge layers: absent from the desktop path */
+.cart-edge-glow,
+.cart-bezel-sweep,
+.cart-scanbeam,
+.cart-screen-edge {
+  display: none;
+}
+
+/* =========================================================
+   TOUCH / iOS COMPOSITING-SAFE MODE  (.is-touch-fx, set before first paint)
+
+   Rules for everything over the cover art on touch:
+   - no mix-blend-mode, no filter, no backdrop-filter;
+   - every animated layer is promoted permanently (static will-change) so a
+     swipe or lock-in never promotes/demotes a layer next to the art;
+   - the stack is flattened into plain z-index order (hero > eject ghost >
+     peeks), so nothing is ever depth-sorted in front of the incoming art.
+   ========================================================= */
+.console-shell.is-touch-fx .cart-stack-3d {
+  transform-style: flat;
+}
+
+/* Same perspective as the stack, re-established on the same-centred boxes,
+   so flattening the stack does not change how anything is projected. */
+.console-shell.is-touch-fx .cart-eject-layer,
+.console-shell.is-touch-fx .cart-hero-anchor {
+  transform-style: flat;
+  perspective: var(--stack-perspective);
+  perspective-origin: 50% 50%;
+}
+
+.console-shell.is-touch-fx .cart-chroma,
+.console-shell.is-touch-fx .cart-energy-pulse,
+.console-shell.is-touch-fx .cart-sweep,
+.console-shell.is-touch-fx .cart-launch-pill {
+  display: none;
+}
+
+.console-shell.is-touch-fx .cart-holo {
+  mix-blend-mode: normal;
+  opacity: 0.4;
+  transition: none;
+  will-change: opacity;
+}
+
+.console-shell.is-touch-fx.is-intro .cart-hero .cart-screen::after {
+  mix-blend-mode: normal;
+  opacity: 0.6;
+}
+
+.console-shell.is-touch-fx .cart-hero::after {
+  will-change: opacity;
+}
+
+.console-shell.is-touch-fx .cart-energy-ring {
+  inset: -2px;
+  padding: 2.5px;
+  opacity: 0.92;
+  will-change: opacity;
+}
+
+/* Neon border pulse on lock-in (driven by WAAPI from main.ts) */
+.console-shell.is-touch-fx .cart-rim-flash {
+  z-index: 6;
+  inset: -4px;
+  border-width: 2.5px;
+  border-radius: 20px;
+  box-shadow:
+    0 0 22px rgba(var(--accent-rgb), 1),
+    0 0 58px rgba(var(--accent-rgb), 0.7),
+    0 0 96px rgba(var(--accent-2-rgb), 0.45),
+    inset 0 0 26px rgba(var(--accent-rgb), 0.55);
+  will-change: transform, opacity;
+}
+
+/* Peeks: dim with an opacity overlay instead of filter: brightness() */
+.console-shell.is-touch-fx .cart-peek {
+  filter: none;
+  will-change: transform, opacity;
+}
+
+.console-shell.is-touch-fx .cart-peek::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #04060c;
+  opacity: var(--peek-dim, 0.34);
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.console-shell.is-touch-fx .cart-peek-meta {
+  z-index: 2;
+}
+
+/* Soft animated accent edge glow around the active cartridge.
+   ::before = idle breathing, ::after = charges up with the swipe distance. */
+.console-shell.is-touch-fx .cart-edge-glow {
+  display: block;
+  position: absolute;
+  inset: -2px;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.console-shell.is-touch-fx .cart-edge-glow::before,
+.console-shell.is-touch-fx .cart-edge-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.console-shell.is-touch-fx .cart-edge-glow::before {
+  border: 1.5px solid rgba(var(--accent-rgb), 0.85);
+  box-shadow:
+    0 0 16px rgba(var(--accent-rgb), 0.6),
+    0 0 40px rgba(var(--accent-rgb), 0.3),
+    inset 0 0 14px rgba(var(--accent-rgb), 0.3);
+  opacity: 0.4;
+  will-change: opacity;
+  animation: edgeBreathe 2.6s var(--ease-in-out) infinite;
+}
+
+.console-shell.is-touch-fx .cart-edge-glow::after {
+  inset: -1px;
+  border: 2px solid rgba(var(--accent-rgb), 1);
+  box-shadow:
+    0 0 24px rgba(var(--accent-rgb), 0.95),
+    0 0 64px rgba(var(--accent-2-rgb), 0.5),
+    inset 0 0 22px rgba(var(--accent-rgb), 0.45);
+  opacity: var(--drag-p, 0);
+  will-change: opacity;
+}
+
+.console-shell.is-touch-fx .cart-edge-glow.is-armed::after {
+  border-color: #ffffff;
+}
+
+@keyframes edgeBreathe {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+/* Light sweep across the whole bezel on lock-in (plain gradient, no blend) */
+.console-shell.is-touch-fx .cart-bezel-sweep {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cart-bezel-sweep-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(
+    106deg,
+    transparent 28%,
+    rgba(var(--accent-rgb), 0.24) 41%,
+    rgba(255, 255, 255, 0.58) 50%,
+    rgba(var(--accent-2-rgb), 0.24) 59%,
+    transparent 72%
+  );
+  opacity: 0;
+  transform: translate3d(-105%, 0, 0);
+  will-change: transform, opacity;
+}
+
+/* Idle moving scan-beam across the art */
+.console-shell.is-touch-fx .cart-scanbeam {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(var(--accent-rgb), 0.06) 55%,
+    rgba(255, 255, 255, 0.12) 90%,
+    rgba(255, 255, 255, 0.3) 97%,
+    transparent 100%
+  );
+  transform: translate3d(0, -110%, 0);
+  will-change: transform;
+  animation: scanBeamSweep 4.4s linear infinite;
+}
+
+@keyframes scanBeamSweep {
+  0% {
+    transform: translate3d(0, -110%, 0);
+  }
+  72%,
+  100% {
+    transform: translate3d(0, 400%, 0);
+  }
+}
+
+/* Breathing inner accent edge of the screen */
+.console-shell.is-touch-fx .cart-screen-edge {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.55),
+    inset 0 0 22px rgba(var(--accent-rgb), 0.32);
+  opacity: 0.5;
+  will-change: opacity;
+  animation: edgeBreathe 2.6s var(--ease-in-out) -1.3s infinite;
+}
+
+/* =========================================================
+   MOBILE KINETIC HUD: bolder stagger-in on EVERY game change
+   ========================================================= */
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .hero-counter {
+    transform-origin: 0% 60%;
+  }
+
+  .console-shell:not(.is-intro) .hero-command.is-entering .hero-counter {
+    animation: counterPunch 0.6s var(--ease-out-quint) both;
+  }
+
+  @keyframes counterPunch {
+    0% {
+      transform: translate3d(0, calc(var(--enter-dir, 1) * 8px), 0) scale(1.5);
+    }
+    40% {
+      transform: translate3d(0, 0, 0) scale(0.93);
+    }
+    70% {
+      transform: scale(1.05);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  .genre-chip {
+    position: relative;
+  }
+
+  .hero-command.is-entering .genre-chip {
+    animation: chipSlam 0.56s var(--ease-out-quint) both;
+    animation-delay: calc(var(--intro-delay, 0ms) + 50ms);
+  }
+
+  @keyframes chipSlam {
+    0% {
+      opacity: 0;
+      transform: translate3d(-30px, 0, 0) scale(0.7);
+    }
+    55% {
+      opacity: 1;
+      transform: translate3d(3px, 0, 0) scale(1.08);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .genre-chip::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    background: rgba(var(--accent-rgb), 0.55);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hero-command.is-entering .genre-chip::after {
+    animation: chipFlash 0.62s var(--ease-out-quint) calc(var(--intro-delay, 0ms) + 120ms) both;
+  }
+
+  @keyframes chipFlash {
+    0% {
+      opacity: 0.9;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  .hero-command.is-entering .title-char {
+    animation: charRevealMobile 0.64s var(--ease-out-quint) forwards;
+    animation-delay: calc(var(--intro-delay, 0ms) + 60ms + var(--char-i, 0) * 24ms);
+  }
+
+  @keyframes charRevealMobile {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, calc(var(--enter-dir, 1) * 0.9em), 0)
+        rotate(calc(var(--enter-dir, 1) * 9deg)) scale(0.5);
+    }
+    45% {
+      opacity: 1;
+    }
+    68% {
+      transform: translate3d(0, calc(var(--enter-dir, 1) * -0.07em), 0) rotate(0deg) scale(1.1);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    }
+  }
+
+  .hero-command.is-entering .hero-tagline {
+    animation: taglineWipe 0.62s var(--ease-out-expo) calc(var(--intro-delay, 0ms) + 170ms) forwards;
+  }
+
+  @keyframes taglineWipe {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, calc(var(--enter-dir, 1) * 16px), 0);
+      clip-path: inset(0 100% 0 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  .hero-command.is-entering .hero-actions {
+    animation: ctaPopIn 0.5s var(--ease-spring) calc(var(--intro-delay, 0ms) + 220ms) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-live-dot,
+  .cart-live-dot::after,
+  .console-shell.is-touch-fx .cart-edge-glow::before,
+  .console-shell.is-touch-fx .cart-screen-edge,
+  .rail-indicator-glow {
+    animation: none !important;
+  }
+
+  .console-shell.is-touch-fx .cart-scanbeam {
+    display: none;
+  }
+
+  .rail-indicator {
+    transition: none;
   }
 }
