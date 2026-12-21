@@ -15,8 +15,20 @@
   --font-display: 'Syne', sans-serif;
   --font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+  /* ---------------------------------------------------------
+     MOTION TOKENS — one timing/easing language for the whole OS
+     --------------------------------------------------------- */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1); /* decisive glide-in */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1); /* soft UI settle */
+  --ease-spring: cubic-bezier(0.22, 1.24, 0.36, 1); /* tactile overshoot */
+  --ease-punch: cubic-bezier(0.3, 1.55, 0.45, 1); /* arcade pop */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* sweeps & loops */
+  --dur-press: 110ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-medium: 420ms;
+  --dur-slow: 620ms;
+  --stagger: 42ms;
 }
 
 *,
@@ -123,6 +135,20 @@ a:focus-visible,
   opacity: 0;
 }
 
+/* No-WebGL fallback still breathes: slow GPU-only light drift */
+.ambient-fallback.is-active {
+  animation: fallbackDrift 18s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes fallbackDrift {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.1) translate3d(-2.5%, 1.5%, 0);
+  }
+}
+
 .stage-grain {
   position: absolute;
   inset: 0;
@@ -133,6 +159,36 @@ a:focus-visible,
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
   transition: opacity 0.4s var(--ease-out-expo);
+}
+
+/* Filmic grain shimmer: a stepped (~6 updates/s) composited jitter.
+   Desktop only — phones keep a static grain to save fill-rate. */
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .stage-grain {
+    inset: -48px;
+    animation: grainJitter 0.9s steps(1, end) infinite;
+  }
+}
+
+@keyframes grainJitter {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  17% {
+    transform: translate3d(-23px, 14px, 0);
+  }
+  33% {
+    transform: translate3d(17px, -29px, 0);
+  }
+  50% {
+    transform: translate3d(-9px, 31px, 0);
+  }
+  67% {
+    transform: translate3d(29px, 7px, 0);
+  }
+  83% {
+    transform: translate3d(-31px, -17px, 0);
+  }
 }
 
 /* Live interactive game iframe host (mounted ONLY in Play Mode) */
@@ -219,6 +275,12 @@ a:focus-visible,
   box-shadow:
     0 18px 48px rgba(0, 0, 0, 0.65),
     0 0 36px rgba(var(--accent-rgb), 0.28);
+  transform: translateY(10px) scale(0.92);
+  transition: transform var(--dur-medium) var(--ease-spring);
+}
+
+.stage-loader.is-loading .loader-center {
+  transform: translateY(0) scale(1);
 }
 
 .loader-ring {
@@ -448,26 +510,56 @@ a:focus-visible,
   color: var(--ink);
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color 0.22s ease, background 0.22s ease, transform 0.18s var(--ease-spring);
+  transition:
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    box-shadow var(--dur-base) var(--ease-out-quint),
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .vault-trigger:hover {
   border-color: rgba(var(--accent-rgb), 0.6);
   background: rgba(15, 20, 34, 0.88);
   transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 18px rgba(var(--accent-rgb), 0.2);
 }
 
 .vault-trigger:active {
-  transform: scale(0.96);
+  transform: scale(0.94);
+  transition-duration: var(--dur-press);
 }
 
 .vault-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.95);
   transition: background 0.35s ease, box-shadow 0.35s ease;
+}
+
+.vault-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: dotPing 2.4s var(--ease-out-quint) infinite;
+}
+
+@keyframes dotPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  70%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
 }
 
 .vault-icon {
@@ -517,16 +609,25 @@ a:focus-visible,
   letter-spacing: 0.1em;
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color 0.22s ease, background 0.22s ease, transform 0.18s ease;
+  transition:
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    box-shadow var(--dur-base) var(--ease-out-quint),
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .sound-toggle:hover {
   border-color: rgba(var(--accent-rgb), 0.58);
   background: rgba(15, 20, 34, 0.88);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 18px rgba(var(--accent-rgb), 0.2);
 }
 
 .sound-toggle:active {
-  transform: scale(0.96);
+  transform: scale(0.94);
+  transition-duration: var(--dur-press);
 }
 
 .sound-icon {
@@ -726,7 +827,12 @@ a:focus-visible,
 
 .hero-command.is-entering .genre-chip,
 .hero-command.is-entering .hero-kicker-row {
-  animation: hudSlideIn 0.28s var(--ease-out-expo) both;
+  animation: hudSlideIn 0.34s var(--ease-out-expo) both;
+  animation-delay: var(--intro-delay, 0ms);
+}
+
+.hero-command.is-entering .hero-kicker-row {
+  animation-delay: calc(var(--intro-delay, 0ms) + 30ms);
 }
 
 @keyframes hudSlideIn {
@@ -753,6 +859,54 @@ a:focus-visible,
     0 8px 34px rgba(0, 0, 0, 0.78),
     0 0 38px rgba(var(--accent-rgb), 0.28);
   overflow-wrap: break-word;
+  position: relative;
+  /* Shrink-wrap so the beam only crosses the glyphs (text stays left-aligned) */
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* Chromatic light-beam that slashes across the title on every lock-in */
+.hero-title::after {
+  content: '';
+  position: absolute;
+  top: -8%;
+  bottom: -8%;
+  left: 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(var(--accent-rgb), 0) 14%,
+    rgba(var(--accent-rgb), 0.5) 38%,
+    rgba(255, 255, 255, 0.8) 50%,
+    rgba(var(--accent-2-rgb), 0.5) 62%,
+    transparent 86%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: translate3d(-120%, 0, 0) skewX(-18deg);
+}
+
+.hero-command.is-entering .hero-title::after {
+  animation: titleBeam 0.66s var(--ease-out-quint) calc(var(--intro-delay, 0ms) + 50ms) both;
+}
+
+@keyframes titleBeam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  14% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(210%, 0, 0) skewX(-18deg);
+  }
 }
 
 .hero-title.is-long-title {
@@ -765,26 +919,33 @@ a:focus-visible,
   white-space: nowrap;
 }
 
+/* No permanent will-change here: 20+ always-promoted glyph layers cost iPhone memory;
+   the browser promotes them on its own while the reveal animation runs. */
 .title-char {
   display: inline-block;
   opacity: 0;
-  transform: translateY(calc(var(--enter-dir, 1) * 20px)) scale(0.92);
-  will-change: transform, opacity;
+  transform-origin: 50% 100%;
+  transform: translate3d(0, calc(var(--enter-dir, 1) * 0.5em), 0)
+    skewY(calc(var(--enter-dir, 1) * 6deg)) scale(0.86);
 }
 
 .hero-command.is-entering .title-char {
-  animation: charReveal 0.3s var(--ease-out-expo) forwards;
-  animation-delay: calc(var(--char-i, 0) * 12ms);
+  animation: charReveal 0.44s var(--ease-spring) forwards;
+  animation-delay: calc(var(--intro-delay, 0ms) + var(--char-i, 0) * 15ms);
 }
 
 @keyframes charReveal {
   0% {
     opacity: 0;
-    transform: translateY(calc(var(--enter-dir, 1) * 20px)) scale(0.92);
+    transform: translate3d(0, calc(var(--enter-dir, 1) * 0.5em), 0)
+      skewY(calc(var(--enter-dir, 1) * 6deg)) scale(0.86);
+  }
+  38% {
+    opacity: 1;
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) skewY(0deg) scale(1);
   }
 }
 
@@ -800,7 +961,7 @@ a:focus-visible,
 }
 
 .hero-command.is-entering .hero-tagline {
-  animation: fadeDirectional 0.34s var(--ease-out-expo) 0.055s forwards;
+  animation: fadeDirectional 0.42s var(--ease-out-expo) calc(var(--intro-delay, 0ms) + 70ms) forwards;
 }
 
 @keyframes fadeDirectional {
@@ -823,7 +984,7 @@ a:focus-visible,
 }
 
 .hero-command.is-entering .spec-strip {
-  animation: fadeDirectional 0.32s var(--ease-out-expo) 0.08s both;
+  animation: fadeDirectional 0.4s var(--ease-out-expo) calc(var(--intro-delay, 0ms) + 105ms) both;
 }
 
 .spec-pill {
@@ -857,7 +1018,7 @@ a:focus-visible,
 }
 
 .hero-command.is-entering .hero-actions {
-  animation: ctaPopIn 0.36s var(--ease-spring) 0.09s both;
+  animation: ctaPopIn 0.46s var(--ease-spring) calc(var(--intro-delay, 0ms) + 135ms) both;
 }
 
 @keyframes ctaPopIn {
@@ -893,7 +1054,27 @@ a:focus-visible,
     inset 0 1px 0 rgba(255, 255, 255, 0.48),
     inset 0 -2px 0 rgba(0, 0, 0, 0.22),
     0 12px 34px rgba(var(--accent-rgb), 0.42);
-  transition: transform 0.2s var(--ease-spring), box-shadow 0.24s ease, filter 0.22s ease;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    box-shadow var(--dur-base) var(--ease-out-quint),
+    filter var(--dur-fast) ease;
+}
+
+/* Hover specular sweep (desktop) */
+.btn-play::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  transform: translate3d(-125%, 0, 0);
+  transition: transform 0.65s var(--ease-out-expo);
+}
+
+@media (hover: hover) {
+  .btn-play:hover::after {
+    transform: translate3d(125%, 0, 0);
+  }
 }
 
 .btn-play:hover {
@@ -906,24 +1087,70 @@ a:focus-visible,
 }
 
 .btn-play:active {
-  transform: translateY(1px) scale(0.98);
+  transform: translateY(1px) scale(0.965);
+  transition-duration: var(--dur-press);
 }
 
+/* Idle "insert coin" sheen that glints across the CTA every few seconds */
 .btn-play-glow {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   background: linear-gradient(
     105deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.38) 50%,
-    transparent 80%
+    transparent 30%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 70%
   );
-  transform: translateX(-125%);
-  transition: transform 0.65s var(--ease-out-expo);
+  transform: translate3d(-125%, 0, 0);
+  animation: ctaSheen 4.8s var(--ease-in-out) 2.4s infinite;
 }
 
-.btn-play:hover .btn-play-glow {
-  transform: translateX(125%);
+@keyframes ctaSheen {
+  0% {
+    transform: translate3d(-125%, 0, 0);
+  }
+  20%,
+  100% {
+    transform: translate3d(125%, 0, 0);
+  }
+}
+
+/* Tap ripple (spawned from main.ts at the pointer position) */
+.btn-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.16) 42%,
+    transparent 70%
+  );
+  transform: scale(0);
+  animation: tapRipple 0.62s var(--ease-out-quint) forwards;
+}
+
+.btn-fullscreen .btn-ripple,
+.btn-source .btn-ripple,
+.play-menu-btn .btn-ripple {
+  background: radial-gradient(
+    circle,
+    rgba(var(--accent-rgb), 0.42) 0%,
+    rgba(var(--accent-rgb), 0.12) 42%,
+    transparent 70%
+  );
+}
+
+@keyframes tapRipple {
+  0% {
+    transform: scale(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
 }
 
 .btn-play-led {
@@ -971,7 +1198,14 @@ a:focus-visible,
   letter-spacing: 0.06em;
   text-decoration: none;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color 0.22s ease, background 0.22s ease, transform 0.2s var(--ease-spring);
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-base) var(--ease-out-quint),
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .btn-source {
@@ -985,11 +1219,28 @@ a:focus-visible,
   background: rgba(16, 22, 38, 0.9);
   color: #ffffff;
   transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 10px 26px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(var(--accent-rgb), 0.18);
+}
+
+.btn-fullscreen:active,
+.btn-source:active {
+  transform: translateY(0) scale(0.96);
+  transition-duration: var(--dur-press);
 }
 
 .btn-icon {
   display: inline-flex;
   opacity: 0.85;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+@media (hover: hover) {
+  .btn-fullscreen:hover .btn-icon {
+    transform: translate3d(2px, -2px, 0);
+  }
 }
 
 /* KEYBOARD HINTS */
@@ -1235,9 +1486,9 @@ a:focus-visible,
   transform: translate3d(0, var(--eject-start-y, 0px), var(--eject-start-z, 0px))
     rotateX(var(--eject-start-rx, 0deg)) scale(var(--eject-start-scale, 1));
   transition:
-    transform 0.42s cubic-bezier(0.2, 0.86, 0.34, 1),
-    opacity 0.38s ease-out,
-    filter 0.38s ease-out;
+    transform 0.46s cubic-bezier(0.2, 0.86, 0.34, 1),
+    opacity 0.42s var(--ease-out-quint),
+    filter 0.42s var(--ease-out-quint);
 }
 
 .cart-eject-card.is-ejecting {
@@ -1285,15 +1536,116 @@ a:focus-visible,
   cursor: pointer;
   transform-style: preserve-3d;
   will-change: transform;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    border-color var(--dur-base) var(--ease-out-quint),
+    box-shadow var(--dur-medium) var(--ease-out-quint);
 }
 
-.cart-hero:hover {
+.cart-hero:hover,
+.cart-hero.is-pressed {
   border-color: var(--accent);
   box-shadow:
     0 36px 88px rgba(0, 0, 0, 0.86),
     0 0 0 1px rgba(255, 255, 255, 0.14) inset,
     0 0 76px rgba(var(--accent-rgb), 0.42);
+}
+
+/* Pointer-tracked spotlight glare across the whole chassis */
+.cart-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    380px circle at var(--holo-x, 50%) var(--holo-y, 50%),
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(var(--accent-rgb), 0.08) 34%,
+    transparent 66%
+  );
+  opacity: 0;
+  transition: opacity var(--dur-medium) var(--ease-out-quint);
+}
+
+.cart-hero.is-pressed::after {
+  opacity: 1;
+  transition-duration: var(--dur-press);
+}
+
+@media (hover: hover) {
+  .cart-hero:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Animated border energy: two comet arcs orbiting the chassis rim.
+   The ring is masked once (static); only the inner square rotates, so the
+   whole effect is a single composited transform — no per-frame repaint. */
+.cart-energy-ring {
+  position: absolute;
+  inset: -1.5px;
+  z-index: 3;
+  padding: 1.5px;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.5;
+  transition: opacity var(--dur-medium) var(--ease-out-quint);
+}
+
+.cart-energy-ring-spin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 112deg,
+    rgba(var(--accent-rgb), 0.9) 166deg,
+    #ffffff 178deg,
+    transparent 182deg 292deg,
+    rgba(var(--accent-2-rgb), 0.9) 346deg,
+    #ffffff 358deg,
+    transparent 360deg
+  );
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: ringOrbit 6s linear infinite;
+}
+
+@keyframes ringOrbit {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.cart-hero.is-pressed .cart-energy-ring {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .cart-hero:hover .cart-energy-ring {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .cart-energy-ring {
+    opacity: 0.68;
+  }
+}
+
+/* Pause idle loops while a game owns the GPU */
+.console-shell.is-playing .hud-layer *,
+.console-shell.is-playing .hud-layer *::before,
+.console-shell.is-playing .hud-layer *::after {
+  animation-play-state: paused !important;
 }
 
 /* Accent Rim-Glow Lock-In Flash */
@@ -1366,6 +1718,22 @@ a:focus-visible,
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.95);
 }
 
+.cart-hero .cart-led {
+  animation: ledBlink 1.7s var(--ease-in-out) infinite;
+}
+
+@keyframes ledBlink {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+}
+
 .cart-badge-hd {
   padding: 2px 7px;
   border-radius: 5px;
@@ -1398,6 +1766,20 @@ a:focus-visible,
   display: block;
   transform: scale(1.06) translateY(var(--cover-parallax-y, 0px));
   will-change: transform;
+  /* Hover zoom rides the independent `scale` property so the per-frame
+     parallax transform never restarts this transition. */
+  transition: scale var(--dur-slow) var(--ease-out-expo);
+}
+
+.cart-hero.is-pressed .cart-art-img {
+  scale: 1.035;
+  transition-duration: var(--dur-base);
+}
+
+@media (hover: hover) {
+  .cart-hero:hover .cart-art-img {
+    scale: 1.045;
+  }
 }
 
 /* Chromatic Aberration RGB Split Ghost Layers (briefly flash on cartridge lock-in!) */
@@ -1636,17 +2018,27 @@ a:focus-visible,
   letter-spacing: 0.12em;
   opacity: 0;
   pointer-events: none;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
-  transition: opacity 0.24s ease, transform 0.28s var(--ease-out-expo);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.65),
+    0 0 18px rgba(var(--accent-rgb), 0.28);
+  transform: translateX(-50%) translateY(12px) scale(0.9);
+  transition:
+    opacity var(--dur-fast) ease,
+    transform var(--dur-medium) var(--ease-spring);
 }
 
 .cart-launch-pill svg {
   color: var(--accent);
+  transition: transform var(--dur-medium) var(--ease-punch);
 }
 
 .cart-hero:hover .cart-launch-pill {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.cart-hero:hover .cart-launch-pill svg {
+  transform: translateX(2px) scale(1.15);
 }
 
 /* Cartridge Bottom Lip with Reactive VU Equalizer */
@@ -1686,6 +2078,17 @@ a:focus-visible,
   filter: blur(16px);
   pointer-events: none;
   transition: background 0.45s ease;
+  animation: floorBreathe 3.6s var(--ease-in-out) infinite;
+}
+
+@keyframes floorBreathe {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 /* =========================================================
@@ -1720,18 +2123,31 @@ a:focus-visible,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.18s var(--ease-spring);
+  transition:
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .rail-nav-btn:hover {
   border-color: rgba(var(--accent-rgb), 0.7);
   background: rgba(var(--accent-rgb), 0.18);
   color: var(--accent);
-  transform: scale(1.06);
+  transform: scale(1.08);
+}
+
+.rail-nav-prev:hover {
+  transform: translateY(-2px) scale(1.08);
+}
+
+.rail-nav-next:hover {
+  transform: translateY(2px) scale(1.08);
 }
 
 .rail-nav-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.9);
+  transition-duration: var(--dur-press);
 }
 
 .rail-track {
@@ -1775,6 +2191,34 @@ a:focus-visible,
   opacity: 0.96;
   border-color: rgba(var(--rail-accent-rgb), 0.78);
   transform: translateX(-3px) scale(1.06);
+}
+
+.rail-pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 25%, rgba(255, 255, 255, 0.55) 50%, transparent 75%);
+  transform: translate3d(-130%, 0, 0);
+}
+
+.rail-item.is-active .rail-pill::after {
+  animation: railSheen 0.7s var(--ease-out-quint) 0.08s both;
+}
+
+@keyframes railSheen {
+  0% {
+    transform: translate3d(-130%, 0, 0);
+  }
+  100% {
+    transform: translate3d(130%, 0, 0);
+  }
+}
+
+.rail-item:active .rail-pill {
+  transform: translateX(-2px) scale(0.94);
+  transition-duration: var(--dur-press);
 }
 
 .rail-item.is-active .rail-pill {
@@ -2012,12 +2456,44 @@ a:focus-visible,
   box-shadow:
     0 34px 90px rgba(0, 0, 0, 0.82),
     0 0 0 1px rgba(255, 255, 255, 0.06) inset;
-  transform: translateY(16px) scale(0.97);
-  transition: transform 0.34s var(--ease-out-expo);
+  /* Closing: quick, decisive drop-away */
+  transform: perspective(1200px) translate3d(0, 26px, 0) rotateX(6deg) scale(0.94);
+  transition: transform var(--dur-base) var(--ease-out-quint);
 }
 
+/* Opening: springy slam-in */
 .console-shell.is-vault-open .vault-panel {
-  transform: translateY(0) scale(1);
+  transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  transition: transform 0.56s var(--ease-spring);
+}
+
+.console-shell.is-vault-open .vault-kicker,
+.console-shell.is-vault-open .vault-heading,
+.console-shell.is-vault-open .vault-close {
+  animation: riseIn var(--dur-medium) var(--ease-out-expo) both;
+}
+
+.console-shell.is-vault-open .vault-kicker {
+  animation-delay: 50ms;
+}
+
+.console-shell.is-vault-open .vault-heading {
+  animation-delay: 95ms;
+}
+
+.console-shell.is-vault-open .vault-close {
+  animation-delay: 140ms;
+}
+
+@keyframes riseIn {
+  0% {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 .vault-header {
@@ -2065,12 +2541,31 @@ a:focus-visible,
   font-weight: 700;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition:
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .vault-close:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.vault-close svg {
+  transition: transform var(--dur-medium) var(--ease-spring);
+}
+
+@media (hover: hover) {
+  .vault-close:hover svg {
+    transform: rotate(90deg);
+  }
+}
+
+.vault-close:active {
+  transform: scale(0.94);
+  transition-duration: var(--dur-press);
 }
 
 .vault-grid {
@@ -2080,12 +2575,15 @@ a:focus-visible,
   align-content: start;
   gap: 14px;
   overflow-y: auto;
+  /* 3D-tilted cards project ~2px past their box; never let that become a sideways scroll */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   min-height: 0;
   padding: 2px 2px 8px;
 }
 
 .vault-card {
+  position: relative;
   display: block;
   width: 100%;
   height: auto;
@@ -2097,18 +2595,112 @@ a:focus-visible,
   text-align: left;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease, box-shadow 0.24s ease;
+  /* 3D tilt (vars written by main.ts on fine pointers) + hover lift */
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
+    translate3d(0, var(--lift, 0px), 0);
+  transition:
+    transform var(--dur-medium) var(--ease-out-expo),
+    scale var(--dur-base) var(--ease-spring),
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-base) var(--ease-out-quint);
+}
+
+/* While the pointer is steering the tilt, follow it tightly */
+.vault-card.is-tilting {
+  transition:
+    transform 140ms var(--ease-out-quint),
+    scale var(--dur-base) var(--ease-spring),
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-base) var(--ease-out-quint);
 }
 
 .vault-card:hover {
-  transform: translateY(-4px);
+  --lift: -6px;
   border-color: rgba(var(--card-accent-rgb), 0.75);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, 0.6),
+    0 0 26px rgba(var(--card-accent-rgb), 0.22);
+}
+
+.vault-card:active {
+  scale: 0.965;
+  transition-duration: var(--dur-medium), var(--dur-press), var(--dur-fast), var(--dur-base);
 }
 
 .vault-card.is-active {
   border-color: var(--card-accent);
   box-shadow: 0 0 0 1px var(--card-accent), 0 14px 34px rgba(var(--card-accent-rgb), 0.28);
+}
+
+/* Pointer spotlight fill + border light that tracks the cursor */
+.vault-card::before,
+.vault-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out-quint);
+}
+
+.vault-card::after {
+  z-index: 2;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(var(--card-accent-rgb), 0.12) 32%,
+    transparent 64%
+  );
+}
+
+.vault-card::before {
+  z-index: 3;
+  padding: 1.5px;
+  background: radial-gradient(
+    170px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(var(--card-accent-rgb), 1) 0%,
+    transparent 72%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+@media (hover: hover) {
+  .vault-card:hover::before,
+  .vault-card:hover::after {
+    opacity: 1;
+  }
+
+  .vault-card:hover .vault-card-art img {
+    scale: 1.08;
+  }
+}
+
+/* IntersectionObserver-driven staggered reveal (armed by main.ts only when supported) */
+.vault-grid.is-armed .vault-card {
+  opacity: 0;
+}
+
+.vault-grid.is-armed .vault-card.is-revealed {
+  animation: vaultCardIn 0.6s var(--ease-spring) var(--reveal-delay, 0ms) both;
+}
+
+@keyframes vaultCardIn {
+  0% {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 .vault-card-art {
@@ -2125,6 +2717,7 @@ a:focus-visible,
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: scale var(--dur-slow) var(--ease-out-expo);
 }
 
 .vault-card-index {
@@ -2208,6 +2801,29 @@ a:focus-visible,
   pointer-events: none;
 }
 
+/* Launch choreography: the HUD splits apart while the cartridge pushes toward
+   the camera, then everything glides back on return. Independent transform
+   properties keep this clear of the JS-driven cartridge transform. */
+.hero-command,
+.cartridge-stage,
+.vertical-rail {
+  transition:
+    translate var(--dur-medium) var(--ease-out-quint),
+    scale var(--dur-medium) var(--ease-out-quint);
+}
+
+.console-shell.is-playing .hero-command {
+  translate: -32px 0;
+}
+
+.console-shell.is-playing .cartridge-stage {
+  scale: 1.08;
+}
+
+.console-shell.is-playing .vertical-rail {
+  translate: 26px 0;
+}
+
 .play-bar {
   position: fixed;
   top: max(14px, env(safe-area-inset-top));
@@ -2224,15 +2840,20 @@ a:focus-visible,
   -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
   opacity: 0;
-  transform: translateY(-16px);
+  transform: translateY(-18px) scale(0.94);
   pointer-events: none;
-  transition: opacity 0.3s var(--ease-out-expo), transform 0.36s var(--ease-out-expo);
+  transition:
+    opacity var(--dur-fast) var(--ease-out-quint),
+    transform var(--dur-base) var(--ease-out-quint);
 }
 
 .console-shell.is-playing .play-bar {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
   pointer-events: auto;
+  transition:
+    opacity var(--dur-base) var(--ease-out-quint) 120ms,
+    transform 0.5s var(--ease-spring) 120ms;
 }
 
 .play-menu-btn {
@@ -2250,12 +2871,21 @@ a:focus-visible,
   font-weight: 700;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: transform 0.18s ease, filter 0.2s ease;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    filter var(--dur-fast) ease;
 }
 
 .play-menu-btn:hover {
   filter: brightness(1.08);
   transform: scale(1.03);
+}
+
+.play-menu-btn:active {
+  transform: scale(0.94);
+  transition-duration: var(--dur-press);
 }
 
 .play-game-badge {
@@ -2296,13 +2926,31 @@ a:focus-visible,
   background: rgba(255, 255, 255, 0.06);
   text-decoration: none;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.2s ease, transform 0.18s ease;
+  transition:
+    color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .play-icon-btn:hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.15);
-  transform: scale(1.05);
+  transform: scale(1.08);
+}
+
+.play-icon-btn:active {
+  transform: scale(0.9);
+  transition-duration: var(--dur-press);
+}
+
+#play-reload-btn svg {
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+
+@media (hover: hover) {
+  #play-reload-btn:hover svg {
+    transform: rotate(-180deg);
+  }
 }
 
 /* =========================================================
@@ -2642,6 +3290,16 @@ a:focus-visible,
     height: 24px;
     background: linear-gradient(180deg, var(--rail-accent), var(--rail-accent-2));
     box-shadow: 0 0 12px rgba(var(--rail-accent-rgb), 0.95);
+    animation: tickPop 0.5s var(--ease-punch) both;
+  }
+
+  @keyframes tickPop {
+    0% {
+      scale: 1.9 0.55;
+    }
+    100% {
+      scale: 1 1;
+    }
   }
 
   /* Mobile First-Game Swipe Cue */
@@ -2702,7 +3360,286 @@ a:focus-visible,
   }
 }
 
+/* =========================================================
+   BOOT SEQUENCE — one-shot intro choreography (~1.4s)
+   Pure CSS keyed off `.is-intro` (added by main.ts before first paint,
+   removed after). Nothing is hidden without it, so content never depends on
+   JS timing; it all uses opacity + independent translate/scale (GPU only).
+   ========================================================= */
+.console-shell.is-intro .hero-command {
+  --intro-delay: 280ms;
+}
+
+/* CRT scan-beam that sweeps the whole console on power-up */
+.console-shell.is-intro::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 28vh;
+  z-index: 60;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(var(--accent-rgb), 0.05) 55%,
+    rgba(255, 255, 255, 0.16) 94%,
+    rgba(var(--accent-rgb), 0.85) 99%,
+    transparent 100%
+  );
+  animation: bootScan 1.05s var(--ease-in-out) both;
+}
+
+@keyframes bootScan {
+  0% {
+    transform: translate3d(0, -30vh, 0);
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 112vh, 0);
+    opacity: 0;
+  }
+}
+
+.console-shell.is-intro .ambient-canvas {
+  animation: introFade 1.2s var(--ease-out-quint) both;
+}
+
+@keyframes introFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Top bezel drops in, left → right */
+.console-shell.is-intro .hud-topbar > * {
+  animation: introDrop var(--dur-slow) var(--ease-out-expo) both;
+}
+
+.console-shell.is-intro .hud-topbar > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.console-shell.is-intro .hud-topbar > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+@keyframes introDrop {
+  0% {
+    opacity: 0;
+    translate: 0 -16px;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.console-shell.is-intro .hero-counter {
+  animation: riseIn 0.6s var(--ease-out-expo) 230ms both;
+}
+
+.console-shell.is-intro .hud-hints {
+  animation: riseIn 0.6s var(--ease-out-expo) 640ms both;
+}
+
+/* Hero cartridge rises in on a spring, then its screen powers on like a CRT */
+.console-shell.is-intro .cart-hero-anchor {
+  animation: introCartIn 0.95s var(--ease-spring) 120ms both;
+}
+
+@keyframes introCartIn {
+  0% {
+    opacity: 0;
+    translate: 0 70px;
+    scale: 0.86;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+.console-shell.is-intro .cart-hero .cart-art-img {
+  animation: crtPowerOn 0.62s var(--ease-out-expo) 380ms both;
+}
+
+@keyframes crtPowerOn {
+  0% {
+    scale: 1 0.012;
+  }
+  100% {
+    scale: 1 1;
+  }
+}
+
+.console-shell.is-intro .cart-hero .cart-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(var(--accent-rgb), 0.5) 44%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(var(--accent-2-rgb), 0.5) 56%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: crtFlash 0.8s var(--ease-out-expo) 300ms both;
+}
+
+@keyframes crtFlash {
+  0% {
+    opacity: 1;
+    transform: scale(0.05, 0.02);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1, 0.03);
+  }
+  55% {
+    opacity: 0.75;
+    transform: scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1, 1);
+  }
+}
+
+/* Neighbour cartridges slide out from behind the hero */
+.console-shell.is-intro .cart-peek-prev {
+  animation: introPeekPrev 0.8s var(--ease-out-expo) 560ms both;
+}
+
+.console-shell.is-intro .cart-peek-next {
+  animation: introPeekNext 0.8s var(--ease-out-expo) 560ms both;
+}
+
+@keyframes introPeekPrev {
+  from {
+    opacity: 0;
+    translate: 0 55%;
+  }
+}
+
+@keyframes introPeekNext {
+  from {
+    opacity: 0;
+    translate: 0 -55%;
+  }
+}
+
+/* Rail slides in, then each slot snaps on in sequence */
+.console-shell.is-intro .vertical-rail {
+  animation: introSlideIn 0.7s var(--ease-out-expo) 200ms both;
+}
+
+@keyframes introSlideIn {
+  0% {
+    opacity: 0;
+    translate: 20px 0;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.console-shell.is-intro .rail-item {
+  animation: introRailItem 0.5s var(--ease-spring) both;
+  animation-delay: calc(330ms + var(--rail-i, 0) * 36ms);
+}
+
+@keyframes introRailItem {
+  0% {
+    opacity: 0;
+    translate: 12px 0;
+    scale: 0.7;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+.console-shell.is-intro .scroll-cue:not(.is-dismissed) {
+  animation: introCue 0.6s var(--ease-spring) 940ms both;
+}
+
+@keyframes introCue {
+  0% {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* Kill loops, intro and decorative one-shots; keep instant state changes */
+  .console-shell::after,
+  .console-shell.is-intro *,
+  .console-shell.is-intro *::after,
+  .cart-energy-ring-spin,
+  .btn-play-glow,
+  .vault-dot::after,
+  .cart-hero .cart-led,
+  .cart-floor-glow,
+  .stage-grain,
+  .ambient-fallback.is-active,
+  .rail-pill::after,
+  .rail-item.is-active .rail-tick,
+  .hero-title::after,
+  .vault-grid.is-armed .vault-card.is-revealed,
+  .console-shell.is-vault-open .vault-kicker,
+  .console-shell.is-vault-open .vault-heading,
+  .console-shell.is-vault-open .vault-close {
+    animation: none !important;
+  }
+
+  .hero-title::after,
+  .cart-energy-ring,
+  .btn-ripple,
+  .console-shell.is-intro::after,
+  .console-shell.is-intro .cart-hero .cart-screen::after {
+    display: none;
+  }
+
+  .vault-grid.is-armed .vault-card {
+    opacity: 1;
+  }
+
+  .vault-card,
+  .vault-panel,
+  .console-shell.is-vault-open .vault-panel {
+    transform: none !important;
+  }
+
+  .console-shell.is-playing .hero-command,
+  .console-shell.is-playing .cartridge-stage,
+  .console-shell.is-playing .vertical-rail {
+    translate: none;
+    scale: none;
+  }
+
   .btn-play-led,
   .cart-sweep.is-sweeping,
   .cart-energy-pulse.is-pulsing,

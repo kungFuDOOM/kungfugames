@@ -21,7 +21,16 @@ void main() {
 const FRAGMENT_SHADER = `
 precision mediump float;
 
+// Spark-field math needs full precision: mediump is fp16 on Apple GPUs and
+// would quantise sub-cell positions into visible stair-stepping.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define SPK highp
+#else
+#define SPK mediump
+#endif
+
 varying vec2 vUv;
+uniform SPK float uSparkScroll;
 
 uniform vec2 uResolution;
 uniform float uTime;
@@ -58,6 +67,33 @@ float noise(vec2 p) {
     mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
     u.y
   );
+}
+
+SPK float sparkHash(SPK vec2 p) {
+  p = fract(p * vec2(0.1031, 0.1030));
+  p += dot(p, p.yx + 33.33);
+  return fract((p.x + p.y) * p.x);
+}
+
+// One layer of drifting arcade "sparks": sparse soft dots per grid cell that
+// rise slowly, sway, twinkle, and stretch into streaks while warping.
+// The vertical hash is periodic (mod period) so the CPU can wrap uSparkScroll
+// without any visible pop.
+float sparkLayer(SPK vec2 p, float cells, float rate, float period, float seed, float stretch, float t) {
+  SPK vec2 q = p * cells;
+  q.y -= uSparkScroll * rate;
+  SPK vec2 cell = floor(q);
+  SPK vec2 f = fract(q) - 0.5;
+  SPK vec2 key = vec2(cell.x, mod(cell.y, period)) + seed;
+  SPK float h = sparkHash(key);
+  SPK vec2 off = vec2(sparkHash(key + 11.7), sparkHash(key + 23.1)) - 0.5;
+  off *= 0.62;
+  off.x += sin(t * (0.5 + h) + h * 40.0) * 0.1;
+  SPK vec2 d = f - off;
+  d.y /= 1.0 + stretch;
+  float r = length(d);
+  float twinkle = 0.55 + 0.45 * sin(t * (1.3 + h * 2.6) + h * 57.0);
+  return smoothstep(0.085, 0.0, r) * twinkle * step(0.8, h);
 }
 
 vec2 coverUv(vec2 uv, float viewAspect, float imgAspect) {
@@ -175,19 +211,26 @@ void main() {
   float chromaAmt = 0.006 + trPeak * 0.02 + warpEnergy * 0.014;
   float blurSpread = 0.046 + trPeak * 0.018;
   float stretchY = clamp(abs(warpVel) * 0.45 + abs(uDragShift) * 0.25, 0.0, 1.2);
-  vec3 curArt = uHasCurTex > 0.5
-    ? sampleAtmosphericArt(uTexCur, artUv, blurSpread, chromaAmt, stretchY)
-    : mix(uColor * 0.16, uColor2 * 0.14, uv.y);
-  vec3 prevArt = uHasPrevTex > 0.5
-    ? sampleAtmosphericArt(uTexPrev, artUv, blurSpread, chromaAmt, stretchY)
-    : uPrevColor * 0.14;
+  vec3 curArt = mix(uColor * 0.16, uColor2 * 0.14, uv.y);
+  if (uHasCurTex > 0.5) {
+    curArt = sampleAtmosphericArt(uTexCur, artUv, blurSpread, chromaAmt, stretchY);
+  }
 
-  // Vertical angled prism curtain crossfade between previous and current cover art
+  // Vertical angled prism curtain crossfade between previous and current cover art.
+  // The previous cover is only sampled while a transition is actually running
+  // (uniform branch): idle frames skip ~26 texture taps per pixel on mobile GPUs.
   float vertDiag = uv.y + (uv.x - 0.5) * 0.14 * uDirection;
-  float wipeMask = smoothstep(sweepPos - 0.22, sweepPos + 0.22, vertDiag);
-  float mixFactor = uDirection >= 0.0 ? (1.0 - wipeMask) : wipeMask;
-  float artBlend = tr > 0.001 ? mix(1.0 - trEase, mixFactor, 0.7) : 1.0;
-  vec3 baseArt = mix(prevArt, curArt, clamp(artBlend, 0.0, 1.0));
+  vec3 baseArt = curArt;
+  if (tr > 0.001) {
+    vec3 prevArt = uPrevColor * 0.14;
+    if (uHasPrevTex > 0.5) {
+      prevArt = sampleAtmosphericArt(uTexPrev, artUv, blurSpread, chromaAmt, stretchY);
+    }
+    float wipeMask = smoothstep(sweepPos - 0.22, sweepPos + 0.22, vertDiag);
+    float mixFactor = uDirection >= 0.0 ? (1.0 - wipeMask) : wipeMask;
+    float artBlend = mix(1.0 - trEase, mixFactor, 0.7);
+    baseArt = mix(prevArt, curArt, clamp(artBlend, 0.0, 1.0));
+  }
 
   // Deep obsidian console grading with rich dual-tone color bleed
   float luma = dot(baseArt, vec3(0.299, 0.587, 0.114));
@@ -239,6 +282,19 @@ void main() {
   } else {
     col += curMoodCol;
   }
+
+  // Drifting spark field — two parallax depths that idle-drift upward and
+  // rush/streak along the travel direction during stack transitions.
+  SPK vec2 sparkUv = vec2(uv.x * aspect, uv.y + uDragShift * 0.12);
+  float sparkStretch = clamp(abs(warpVel) * 1.6 + abs(uDragShift) * 0.8, 0.0, 3.5);
+  float sparks =
+    sparkLayer(sparkUv, 9.0, 1.0, 24.0, 3.0, sparkStretch, t) * 0.75 +
+    sparkLayer(sparkUv, 16.0, 0.8, 48.0, 17.0, sparkStretch * 0.7, t) * 0.45;
+  // Portrait phones: keep the lower command-deck text zone calmer
+  float portrait = 1.0 - smoothstep(0.8, 1.1, aspect);
+  float sparkMask = mix(1.0, 0.35 + 0.65 * smoothstep(0.2, 0.62, uv.y), portrait);
+  vec3 sparkCol = mix(mix(uColor, uColor2, uv.y), vec3(1.0), 0.42);
+  col += sparkCol * sparks * sparkMask * (0.3 + warpEnergy * 0.38);
 
   // Interactive pointer light-field bloom
   vec2 pDelta = (uv - uMouse) * vec2(aspect, 1.0);
@@ -388,6 +444,7 @@ export function createAmbientShader(
     hasPrevTex: gl.getUniformLocation(program, 'uHasPrevTex'),
     texCur: gl.getUniformLocation(program, 'uTexCur'),
     texPrev: gl.getUniformLocation(program, 'uTexPrev'),
+    sparkScroll: gl.getUniformLocation(program, 'uSparkScroll'),
   };
 
   // Texture cache by cover path
@@ -426,6 +483,19 @@ export function createAmbientShader(
   let elapsed = 0;
   let destroyed = false;
   let contextLost = false;
+
+  // Spark field scroll (integrated so speed changes never cause jumps). Wrapped
+  // at 120: a whole number of hash periods for both spark layers → seamless.
+  const SPARK_WRAP = 120;
+  let sparkScroll = 0;
+
+  // Adaptive resolution: if the GPU can't hold ~50fps, step the backing store
+  // down (never up again in-session, so it can't oscillate). The light-field is
+  // soft by design, so lower res is visually near-identical but much cheaper.
+  let qualityScale = 1;
+  let perfFrames = 0;
+  let perfAccum = 0;
+  let perfWarmup = 45;
 
   const uploadImageTexture = (url: string, img: HTMLImageElement): WebGLTexture | null => {
     if (destroyed || contextLost) return null;
@@ -482,7 +552,7 @@ export function createAmbientShader(
   };
 
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * qualityScale;
     const width = Math.max(1, Math.min(1680, Math.floor(window.innerWidth * dpr)));
     const height = Math.max(1, Math.min(1050, Math.floor(window.innerHeight * dpr)));
     if (canvas.width !== width || canvas.height !== height) {
@@ -521,9 +591,27 @@ export function createAmbientShader(
     rafId = 0;
     if (destroyed || contextLost) return;
 
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+    const rawDt = (now - lastFrame) / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
     lastFrame = now;
     elapsed += dt;
+
+    // Frame-time governor (skips warm-up + long stalls such as tab switches)
+    if (perfWarmup > 0) {
+      perfWarmup -= 1;
+    } else if (rawDt < 0.25 && visibility > 0.5 && qualityScale > 0.5) {
+      perfAccum += rawDt;
+      perfFrames += 1;
+      if (perfFrames >= 90) {
+        if (perfAccum / perfFrames > 0.02) {
+          qualityScale = Math.max(0.5, qualityScale * 0.8);
+          resize();
+          perfWarmup = 30;
+        }
+        perfAccum = 0;
+        perfFrames = 0;
+      }
+    }
 
     const colorLerp = 1 - Math.exp(-dt * 7.5);
     for (let i = 0; i < 3; i++) {
@@ -551,6 +639,12 @@ export function createAmbientShader(
 
     warpEnergy *= Math.exp(-dt * 4.4);
     if (warpEnergy < 0.002) warpEnergy = 0;
+
+    if (!reducedMotion) {
+      // Idle drift + a rush in the travel direction while the warp decays
+      sparkScroll += dt * (0.35 + warpVel * 9.0);
+      sparkScroll = ((sparkScroll % SPARK_WRAP) + SPARK_WRAP) % SPARK_WRAP;
+    }
 
     const visLerp = 1 - Math.exp(-dt * 9.0);
     visibility += (targetVisibility - visibility) * visLerp;
@@ -594,6 +688,7 @@ export function createAmbientShader(
     gl.uniform1f(uniforms.moodMix, moodMix);
     gl.uniform1f(uniforms.hasCurTex, curTex ? 1.0 : 0.0);
     gl.uniform1f(uniforms.hasPrevTex, prevTex ? 1.0 : 0.0);
+    gl.uniform1f(uniforms.sparkScroll, sparkScroll);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
