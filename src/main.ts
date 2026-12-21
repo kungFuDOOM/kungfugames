@@ -301,6 +301,7 @@ function mountApp(): void {
               <div class="cart-hero-anchor" id="cart-hero-anchor">
                 <div class="cart-hero" id="cart-hero" role="button" tabindex="0" aria-label="Launch selected game">
                   <div class="cart-rim-flash" id="cart-rim-flash" aria-hidden="true"></div>
+                  <span class="cart-energy-ring" id="cart-energy-ring" aria-hidden="true"><span class="cart-energy-ring-spin"></span></span>
 
                   <div class="cart-chassis-top">
                     <div class="cart-grip" aria-hidden="true">
@@ -475,6 +476,10 @@ function mountApp(): void {
   const cartEnergyPulse = document.getElementById('cart-energy-pulse') as HTMLElement;
   const cartRimFlash = document.getElementById('cart-rim-flash') as HTMLElement;
   const cartEjectLayer = document.getElementById('cart-eject-layer') as HTMLElement;
+  const cartEnergyRing = document.getElementById('cart-energy-ring') as HTMLElement;
+  const cartHeroAnchor = document.getElementById('cart-hero-anchor') as HTMLElement;
+  const cartStack3d = document.getElementById('cart-stack-3d') as HTMLElement;
+  const cartFloorGlow = cartHeroAnchor.querySelector('.cart-floor-glow') as HTMLElement;
 
   const cartPeekPrev = document.getElementById('cart-peek-prev') as HTMLButtonElement;
   const cartPeekPrevImg = document.getElementById('cart-peek-prev-img') as HTMLImageElement;
@@ -507,6 +512,54 @@ function mountApp(): void {
     ...Array.from(cartVu.querySelectorAll<HTMLElement>('.eq-bar')),
   ];
 
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia('(pointer: fine)').matches;
+
+  // =========================================================================
+  // MOTION HELPERS
+  // =========================================================================
+
+  // One-shot boot choreography. Applied in the same task as the first render,
+  // so the first paint already shows the intro start state (no flash), and it
+  // is pure CSS so nothing waits on JS. Removed once every stage has landed.
+  if (!reducedMotion) {
+    shell.classList.add('is-intro');
+    window.setTimeout(() => shell.classList.remove('is-intro'), 1900);
+  }
+
+  // Restartable Web Animations "kicks" (no forced reflow; a new kick cleanly
+  // replaces the previous one on the same element during rapid scrolling).
+  const runningKicks = new WeakMap<Element, Animation>();
+  function kick(el: Element | null, keyframes: Keyframe[], options: KeyframeAnimationOptions): void {
+    if (!el || reducedMotion || typeof el.animate !== 'function') return;
+    runningKicks.get(el)?.cancel();
+    runningKicks.set(el, el.animate(keyframes, options));
+  }
+
+  // Tactile tap ripple from the exact pointer position
+  function attachRipple(el: HTMLElement): void {
+    if (reducedMotion) return;
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const rect = el.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height) * 2.2;
+        const ripple = document.createElement('span');
+        ripple.className = 'btn-ripple';
+        ripple.setAttribute('aria-hidden', 'true');
+        ripple.style.width = `${size}px`;
+        ripple.style.height = `${size}px`;
+        ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+        ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+        el.appendChild(ripple);
+        ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+        window.setTimeout(() => ripple.remove(), 900);
+      },
+      { passive: true }
+    );
+  }
+
   // Unlock WebAudio on first user gesture
   const unlockAudioOnce = () => {
     audio.unlock();
@@ -527,6 +580,7 @@ function mountApp(): void {
     btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
     btn.setAttribute('aria-label', `${game.index} ${game.title} (${game.genre})`);
     btn.dataset.index = String(idx);
+    btn.style.setProperty('--rail-i', String(idx));
     btn.style.setProperty('--rail-accent', game.accent);
     btn.style.setProperty('--rail-accent-rgb', game.accentRgb);
     btn.style.setProperty('--rail-accent-2', game.accentSecondary);
@@ -571,7 +625,13 @@ function mountApp(): void {
     return btn;
   });
 
-  // Build 11-game Vault cards
+  // Bumped on vault scroll so cached tilt rects get re-measured
+  let vaultScrollEpoch = 0;
+  vaultGrid.addEventListener('scroll', () => {
+    vaultScrollEpoch += 1;
+  }, { passive: true });
+
+  // Build Vault cards
   const vaultCards: HTMLButtonElement[] = GAMES.map((game, idx) => {
     const card = document.createElement('button');
     card.type = 'button';
@@ -592,6 +652,42 @@ function mountApp(): void {
     card.addEventListener('mouseenter', () => {
       if (isVaultOpen) audio.playHover();
     });
+
+    // Desktop: 3D tilt + spotlight/border light that track the cursor.
+    // Rect is cached on enter (and dropped on grid scroll) so the tilt never
+    // feeds back into its own measurement.
+    if (finePointer && !reducedMotion) {
+      let rect: DOMRect | null = null;
+      let rectEpoch = -1;
+      card.addEventListener('pointerenter', () => {
+        rect = card.getBoundingClientRect();
+        rectEpoch = vaultScrollEpoch;
+        card.classList.add('is-tilting');
+      });
+      card.addEventListener(
+        'pointermove',
+        (e) => {
+          if (!rect || rectEpoch !== vaultScrollEpoch) {
+            rect = card.getBoundingClientRect();
+            rectEpoch = vaultScrollEpoch;
+          }
+          const lx = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+          const ly = Math.min(1, Math.max(0, (e.clientY - rect.top) / Math.max(1, rect.height)));
+          card.style.setProperty('--mx', `${(lx * 100).toFixed(1)}%`);
+          card.style.setProperty('--my', `${(ly * 100).toFixed(1)}%`);
+          card.style.setProperty('--rx', `${((0.5 - ly) * 10).toFixed(2)}deg`);
+          card.style.setProperty('--ry', `${((lx - 0.5) * 12).toFixed(2)}deg`);
+        },
+        { passive: true }
+      );
+      card.addEventListener('pointerleave', () => {
+        rect = null;
+        card.classList.remove('is-tilting');
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+    }
+
     card.addEventListener('click', () => {
       const dir = idx >= activeIndex ? 1 : -1;
       setVaultOpen(false, false);
@@ -600,6 +696,41 @@ function mountApp(): void {
     vaultGrid.appendChild(card);
     return card;
   });
+
+  // IntersectionObserver-driven staggered vault reveal. Cards visible when the
+  // vault opens cascade in behind the panel; cards scrolled into view later
+  // (2-column phone grid) pop in as they arrive.
+  const canRevealVault = !reducedMotion && 'IntersectionObserver' in window;
+  let vaultOpenedAt = 0;
+  const vaultRevealObserver: IntersectionObserver | null = canRevealVault
+    ? new IntersectionObserver(
+        (entries, observer) => {
+          const arriving = entries
+            .filter((entry) => entry.isIntersecting)
+            .map((entry) => entry.target as HTMLElement)
+            .sort((a, b) => vaultCards.indexOf(a as HTMLButtonElement) - vaultCards.indexOf(b as HTMLButtonElement));
+          const isOpeningBatch = performance.now() - vaultOpenedAt < 260;
+          arriving.forEach((card, order) => {
+            const delay = isOpeningBatch ? 90 + Math.min(order, 9) * 42 : Math.min(order, 4) * 50;
+            card.style.setProperty('--reveal-delay', `${delay}ms`);
+            card.classList.add('is-revealed');
+            observer.unobserve(card);
+          });
+        },
+        { root: vaultGrid, threshold: 0.12 }
+      )
+    : null;
+
+  function replayVaultReveal(): void {
+    if (!vaultRevealObserver) return;
+    vaultOpenedAt = performance.now();
+    vaultRevealObserver.disconnect();
+    vaultGrid.classList.add('is-armed');
+    vaultCards.forEach((card) => {
+      card.classList.remove('is-revealed');
+      vaultRevealObserver.observe(card);
+    });
+  }
 
   // WebGL Textured Light-Field + Velocity Warp Stage
   const initialGame = GAMES[activeIndex];
@@ -623,9 +754,6 @@ function mountApp(): void {
   });
 
   // 3D Vertical Spring-Damper Physics Engine for Hero Cartridge Slab + Live Drag Follow
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const finePointer = window.matchMedia('(pointer: fine)').matches;
-
   const spring = {
     // 3D pointer tilt
     tiltRx: 0,
@@ -647,6 +775,15 @@ function mountApp(): void {
     holoX: 50,
     holoY: 50,
   };
+
+  // Tactile press spring (0 = released, 1 = fully pressed)
+  let press = 0;
+  let pressTarget = 0;
+
+  // Latest pointer position; tilt is resolved once per frame inside tickPhysics
+  let pointerClientX = 0;
+  let pointerClientY = 0;
+  let pointerDirty = false;
 
   // Live touch drag state
   let isDragging = false;
@@ -771,7 +908,7 @@ function mountApp(): void {
 
     window.setTimeout(() => {
       ghost.remove();
-    }, 390);
+    }, 470);
   }
 
   function triggerVerticalIncomingSpring(direction: number, velocityBoost = 1.0): void {
@@ -780,16 +917,76 @@ function mountApp(): void {
     // Direction > 0 => incoming rockets up from below; Direction < 0 => rockets down from above
     const sign = direction >= 0 ? 1 : -1;
 
-    spring.y = sign * 188;
-    spring.vy = -sign * 420 * boost;
-    spring.z = -180;
-    spring.vz = 540 * boost;
-    spring.rx = -sign * 28;
-    spring.vrx = sign * 115 * boost;
-    spring.scale = 0.84;
-    spring.vScale = 0.95 * boost;
+    // Slightly deeper launch point + harder pitch = more mass on arrival
+    spring.y = sign * 205;
+    spring.vy = -sign * 440 * boost;
+    spring.z = -210;
+    spring.vz = 600 * boost;
+    spring.rx = -sign * 31;
+    spring.vrx = sign * 125 * boost;
+    spring.scale = 0.82;
+    spring.vScale = 1.0 * boost;
 
     ensurePhysLoop();
+  }
+
+  // Arrival "impact": camera-shake on the stack, floor-glow shockwave, energy
+  // ring flare and peeks that flow along the travel direction instead of
+  // snapping. All transform/opacity via WAAPI on independent properties, so
+  // none of it fights the JS-driven cartridge transform.
+  function triggerStackImpact(direction: number, velocityBoost = 1.0): void {
+    if (reducedMotion) return;
+    const s = direction >= 0 ? 1 : -1;
+    const amp = 3.2 * Math.max(0.85, Math.min(1.5, velocityBoost));
+
+    kick(
+      cartStack3d,
+      [
+        { translate: '0 0' },
+        { translate: `0 ${(-s * amp).toFixed(2)}px`, offset: 0.22 },
+        { translate: `0 ${(s * amp * 0.55).toFixed(2)}px`, offset: 0.5 },
+        { translate: `0 ${(-s * amp * 0.2).toFixed(2)}px`, offset: 0.76 },
+        { translate: '0 0' },
+      ],
+      { duration: 320, delay: 80, easing: 'linear' }
+    );
+
+    kick(
+      cartFloorGlow,
+      [
+        { scale: '1.35 2', opacity: 1 },
+        { scale: '1 1', opacity: 1 },
+      ],
+      { duration: 620, delay: 70, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+    );
+
+    kick(cartEnergyRing, [{ opacity: 1 }, { opacity: 1, offset: 0.35 }, {}], {
+      duration: 900,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+
+    // NEXT: content flows upward — the new "prev" peek emerges from the hero
+    // slot, the new "next" peek rises in from deeper below. PREV mirrors it.
+    const fromHero = s > 0 ? cartPeekPrev : cartPeekNext;
+    const fromDeep = s > 0 ? cartPeekNext : cartPeekPrev;
+    const fromDeepImg = s > 0 ? cartPeekNextImg : cartPeekPrevImg;
+    const glide = 'cubic-bezier(0.16, 1, 0.3, 1)';
+    kick(fromHero, [{ translate: `0 ${s * 58}%` }, { translate: '0 0' }], {
+      duration: 540,
+      easing: glide,
+    });
+    kick(fromDeep, [{ translate: `0 ${s * 40}%` }, { translate: '0 0' }], {
+      duration: 600,
+      easing: glide,
+    });
+    kick(
+      fromDeepImg,
+      [
+        { opacity: 0, scale: '1.18' },
+        { opacity: 1, scale: '1' },
+      ],
+      { duration: 460, easing: glide }
+    );
   }
 
   function triggerLockInFX(): void {
@@ -896,9 +1093,41 @@ function mountApp(): void {
         spring.vrx += arx * dt;
         spring.rx += spring.vrx * dt;
 
-        const aScale = (1 - spring.scale) * kScale - spring.vScale * cScale;
+        // Press squash: rest scale dips while held, then springs back with overshoot
+        press += (pressTarget - press) * (1 - Math.exp(-dt * 26));
+        const restScale = 1 - press * 0.035;
+
+        const aScale = (restScale - spring.scale) * kScale - spring.vScale * cScale;
         spring.vScale += aScale * dt;
         spring.scale += spring.vScale * dt;
+
+        // Resolve pointer → tilt once per frame (layout is clean here, before writes).
+        // Over the cartridge: strong local tilt + spotlight at the cursor.
+        // Elsewhere: gentle global parallax toward the cursor.
+        if (finePointer && pointerDirty) {
+          pointerDirty = false;
+          const r = cartHeroAnchor.getBoundingClientRect();
+          const inside =
+            pointerClientX >= r.left &&
+            pointerClientX <= r.right &&
+            pointerClientY >= r.top &&
+            pointerClientY <= r.bottom;
+          if (inside) {
+            const lx = (pointerClientX - r.left) / Math.max(1, r.width);
+            const ly = (pointerClientY - r.top) / Math.max(1, r.height);
+            spring.targetTiltRy = (lx - 0.5) * 2 * 11;
+            spring.targetTiltRx = -(ly - 0.5) * 2 * 8.5;
+            spring.holoX = lx * 100;
+            spring.holoY = ly * 100;
+          } else {
+            const nx = (pointerClientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+            const ny = (pointerClientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+            spring.targetTiltRy = nx * 6;
+            spring.targetTiltRx = -ny * 4.6;
+            spring.holoX = 50 + nx * 38;
+            spring.holoY = 50 + ny * 38;
+          }
+        }
 
         // Desktop hover pointer tilt springs
         const kTilt = 165;
@@ -1063,6 +1292,8 @@ function mountApp(): void {
     heroContent.style.setProperty('--enter-dir', direction >= 0 ? '1' : '-1');
 
     if (animate) {
+      // User-driven switch: never inherit the boot-sequence stagger offset
+      heroContent.style.setProperty('--intro-delay', '0ms');
       heroContent.classList.remove('is-entering');
       void heroContent.offsetWidth;
       heroContent.classList.add('is-entering');
@@ -1111,6 +1342,7 @@ function mountApp(): void {
       dismissScrollCue();
       spawnEjectingCartridge(prevGame, dir, options.ejectFrom);
       triggerVerticalIncomingSpring(dir, velocityBoost);
+      triggerStackImpact(dir, velocityBoost);
     }
 
     if (options.playSound && changed) {
@@ -1133,6 +1365,7 @@ function mountApp(): void {
   function setVaultOpen(open: boolean, playSound = true): void {
     if (isPlaying || isVaultOpen === open) return;
     isVaultOpen = open;
+    if (open) replayVaultReveal();
     shell.classList.toggle('is-vault-open', open);
     vaultOverlay.setAttribute('aria-hidden', open ? 'false' : 'true');
     vaultTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1153,6 +1386,9 @@ function mountApp(): void {
       physRafId = 0;
     }
 
+    pressTarget = 0;
+    press = 0;
+    cartHero.classList.remove('is-pressed');
     shell.classList.add('is-playing');
     playBar.setAttribute('aria-hidden', 'false');
     ambient.setPlayMode(true);
@@ -1199,17 +1435,16 @@ function mountApp(): void {
         const normY = 1 - e.clientY / Math.max(1, window.innerHeight);
         ambient.setPointer(normX, normY);
 
-        const nx = (normX - 0.5) * 2;
-        const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-        spring.targetTiltRy = nx * 7.5;
-        spring.targetTiltRx = -ny * 5.8;
-        spring.holoX = normX * 100;
-        spring.holoY = (1 - normY) * 100;
+        // Tilt + spotlight are resolved per frame in tickPhysics
+        pointerClientX = e.clientX;
+        pointerClientY = e.clientY;
+        pointerDirty = true;
       },
       { passive: true }
     );
 
-    window.addEventListener('pointerleave', () => {
+    document.documentElement.addEventListener('pointerleave', () => {
+      pointerDirty = false;
       spring.targetTiltRx = 0;
       spring.targetTiltRy = 0;
       spring.holoX = 50;
@@ -1250,6 +1485,44 @@ function mountApp(): void {
   cartHero.addEventListener('mouseenter', () => {
     if (!isPlaying && !isVaultOpen) audio.playHover();
   });
+
+  // Tactile press: squash + spotlight at the touch point, pop on release
+  cartHero.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (isPlaying || isVaultOpen) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      pressTarget = 1;
+      cartHero.classList.add('is-pressed');
+      if (!finePointer) {
+        const r = cartHeroAnchor.getBoundingClientRect();
+        spring.holoX = ((e.clientX - r.left) / Math.max(1, r.width)) * 100;
+        spring.holoY = ((e.clientY - r.top) / Math.max(1, r.height)) * 100;
+      }
+    },
+    { passive: true }
+  );
+
+  const releasePress = (withPop: boolean) => {
+    if (pressTarget === 0) return;
+    pressTarget = 0;
+    cartHero.classList.remove('is-pressed');
+    if (withPop && !reducedMotion && !isDragging) {
+      spring.vScale += 0.6;
+    }
+    if (!finePointer) {
+      spring.holoX = 50;
+      spring.holoY = 50;
+    }
+  };
+  cartHero.addEventListener('pointerup', () => releasePress(true), { passive: true });
+  cartHero.addEventListener('pointercancel', () => releasePress(false), { passive: true });
+  cartHero.addEventListener('pointerleave', () => releasePress(false), { passive: true });
+
+  attachRipple(btnPlay);
+  attachRipple(btnFullscreen);
+  attachRipple(btnSource);
+  attachRipple(btnExitPlay);
 
   const stepPrev = () => {
     if (isPlaying || isVaultOpen) return;
@@ -1481,6 +1754,7 @@ function mountApp(): void {
       if (!isDragging) {
         // Commit to vertical drag once finger moves >= 9px predominantly vertically
         if (Math.abs(dy) >= 9 && Math.abs(dy) >= Math.abs(dx) * 0.85) {
+          releasePress(false);
           isDragging = true;
           cartHero.classList.add('is-dragging');
           cartPeekPrev.classList.add('is-dragging');
