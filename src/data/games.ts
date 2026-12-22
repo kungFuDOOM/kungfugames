@@ -8,7 +8,8 @@ export type GameId =
   | 'harambe-jungle-brawl'
   | 'scaper'
   | 'birds-with-guns'
-  | 'neon-breaker';
+  | 'neon-breaker'
+  | 'fairway-spirits';
 
 export type ShaderMood =
   | 'arcade-prism'
@@ -268,5 +269,28 @@ export const GAMES: readonly GameEntry[] = [
     shaderMood: 'chrono-grid',
     cartCode: 'KFG-10T',
     modeTag: '1P FPS / 60FPS',
+  },
+  {
+    id: 'fairway-spirits',
+    index: '11',
+    title: 'Fairway Spirits',
+    liveUrl: 'https://kungfudoom.github.io/fairway-spirits/',
+    repoUrl: 'https://github.com/kungFuDOOM/fairway-spirits',
+    cover: './assets/games/fairway-spirits.jpg',
+    genre: 'Anime Golf',
+    kicker: 'COURSE FIGHTS BACK',
+    accent: '#ff4f8b',
+    accentRgb: '255, 79, 139',
+    accentSecondary: '#facc15',
+    accentSecondaryRgb: '250, 204, 21',
+    accentVec3: [255 / 255, 79 / 255, 139 / 255],
+    accentSecondaryVec3: [250 / 255, 204 / 255, 21 / 255],
+    accentInk: '#1d1233',
+    tagline: 'Play as the golfer, or play as the course! An anime golf game where the course fights back.',
+    landscapePreferred: true,
+    artFocus: '50% 42%',
+    shaderMood: 'dusk-horizon',
+    cartCode: 'KFG-11F',
+    modeTag: 'GOLFER / COURSE',
   },
 ];
